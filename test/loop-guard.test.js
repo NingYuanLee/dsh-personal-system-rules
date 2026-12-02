@@ -117,10 +117,13 @@ test('openTodoCount reads the newest list in the current turn only', () => {
   assert.deepEqual(openTodoCount(logOnly), { hasList: false, open: 0 }, 'a log-only todo/write event never reaches the surface')
 })
 
-test('promisesAction matches announcements, not plain answers', () => {
+test('promisesAction matches announcements, not delivered answers', () => {
   assert.equal(promisesAction('接下来我先检查配置，然后继续执行。'), true)
   assert.equal(promisesAction("I'll check the config next."), true)
   assert.equal(promisesAction('结论是配置已经生效，不需要再改。'), false)
+  assert.equal(promisesAction('已经完成：共修改 3 个文件，测试全部通过。接下来我会说明限制。'), false, 'a completed outcome wins over a later promise phrase')
+  const longExplanation = '这是正常说明。'.repeat(90) + '接下来模型会收到结果。'
+  assert.equal(promisesAction(longExplanation), false, 'a long delivered explanation is not announcement-only')
   assert.equal(promisesAction(''), false)
 })
 

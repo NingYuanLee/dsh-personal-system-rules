@@ -10,7 +10,7 @@ A dsh plugin that injects a personal rules file as a system-prompt section and a
 
 1. **系统提示段**：把 `~/.dsh/PERSONAL-SYSTEM-RULES.md`（或 `config.file` 指定文件）注册成段 `user:agents-md`，order 默认 10150，原样注入；`watchFile` 1 秒轮询，改完下一次模型请求生效，不用重启。
 2. **防闷头**：目的只有一个——别让用户不知道模型在干什么。两个症状共用同一状态与冷却、每步最多合并成**一条**提醒：① 距上一次**可见文字**超过 `maxSilentSeconds`（默认 60 秒，`0` 关闭沉默检测），判定用时长而不是步数；② 连续 `repeatLimit` 步执行**完全相同**的工具调用（默认 0 关闭），`repeatAction: stop` 时不提醒、直接像用户点停止一样中止本轮并保留排队输入。默认提醒文案要求进度说明与工具调用同处一条回复，避免被误读成停下信号。
-3. **防假停（机制级）**：模型以纯文字回复结束本轮时，在宿主 `agent/turn-stopping` 关口用 `agent.steer()` 拦截。两种证据：本轮 todo 列表还有未标 `completed` 的项——但列表可能只是没更新，所以续行文案要求**先对账**（做完的标完成并交付、没做完的继续调工具、阻塞就说明）；或者整轮零工具调用、结尾文字却在宣布「接下来要做」——直接续行执行。列表全完成、或只是正常文字答复时不干预；同一轮最多续行 `maxContinuations`（默认 3）次。`continuationGuard: false` 或 `maxContinuations: 0` 关闭。
+3. **防假停（机制级）**：模型以纯文字回复结束本轮时，在宿主 `agent/turn-stopping` 关口用 `agent.steer()` 拦截。两种证据：本轮 todo 列表还有未标 `completed` 的项——但列表可能只是没更新，所以续行文案要求**先对账**（做完的标完成并交付、没做完的继续调工具、阻塞就说明）；或者整轮零工具调用、结尾文字却只在宣布「接下来要做」且没有任何交付内容——长篇完整答复或带结论、完成、结果、阻塞等交付标记的文字不触发，避免解释性长文被误钩。列表全完成、或只是正常文字答复时不干预；同一轮最多续行 `maxContinuations`（默认 3）次。`continuationGuard: false` 或 `maxContinuations: 0` 关闭。
 4. **设置弹窗页面**：`设置 → 个性化规则` 与插件详情页是同一个页面，含「规则正文」和「守卫」两块（防闷头、防假停各一组）；保存经官方 `settings` 机制写回 profile patch 并热更新。
 
 防闷头走 `agent/pre-step`，防假停走 `agent/turn-stopping`；检测逻辑是纯函数，独立测试。0.8.0 起删除了原「任务状态守卫」的中途催更：todo 状态只是模型自己的记账，没更新不等于没做事，它只在防假停收尾时作为对账证据使用。旧配置键 `maxStaleTodoSteps`、`staleTodoReminder` 不再生效，设置页保存时会自动清掉。
@@ -27,13 +27,13 @@ dsh plugin --profile my-profile add dsh-personal-system-rules
 **从 git（固定 tag）：**
 
 ```powershell
-dsh plugin --profile my-profile add "git+https://github.com/NingYuanLee/dsh-personal-system-rules.git#v0.8.0"
+dsh plugin --profile my-profile add "git+https://github.com/NingYuanLee/dsh-personal-system-rules.git#v0.8.1"
 ```
 
 **从 GitHub Release tarball：**
 
 ```powershell
-dsh plugin --profile my-profile add "https://github.com/NingYuanLee/dsh-personal-system-rules/releases/download/v0.8.0/dsh-personal-system-rules-0.8.0.tgz"
+dsh plugin --profile my-profile add "https://github.com/NingYuanLee/dsh-personal-system-rules/releases/download/v0.8.1/dsh-personal-system-rules-0.8.1.tgz"
 ```
 
 包没有 `prepare` / `postinstall` 脚本，安装不执行构建代码。

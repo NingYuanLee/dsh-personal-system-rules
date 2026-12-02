@@ -267,9 +267,34 @@ const ACTION_PROMISE_PATTERNS = [
   /\bcontinuing\b|\bnext,? i\b/i,
 ]
 
+/** Text that already gives the user a conclusion, blocker, or closing. */
+const DELIVERY_MARKER_PATTERNS = [
+  /结论(?:是|为|：|:)/,
+  /已经完成|已完成|完成了|做完了/,
+  /结果(?:是|为|如下|：|:)/,
+  /原因是|因为/,
+  /阻塞(?:在|点|：|:)|需要你(?:提供|确认|决定)|请(?:提供|确认|决定)/,
+  /总结|综上|总之/,
+  /\bconclusion\b|\bresult(?: is|:)\b|\bbecause\b|\bblocked by\b|\bsummary\b/i,
+]
+
+/** Whether text carries a recognizable final-delivery marker. */
+export function deliversOutcome(text) {
+  if (typeof text !== 'string' || text.trim() === '') return false
+  return DELIVERY_MARKER_PATTERNS.some((pattern) => pattern.test(text))
+}
+
+/** A delivered answer: long, or carrying a conclusion/blocker marker. */
+export function looksDelivered(text) {
+  if (typeof text !== 'string') return false
+  const compact = text.replace(/\s+/g, '')
+  return compact.length >= 500 || deliversOutcome(text)
+}
+
 /** Whether text announces imminent action instead of delivering a final answer. */
 export function promisesAction(text) {
   if (typeof text !== 'string' || text.trim() === '') return false
+  if (looksDelivered(text)) return false
   return ACTION_PROMISE_PATTERNS.some((pattern) => pattern.test(text))
 }
 

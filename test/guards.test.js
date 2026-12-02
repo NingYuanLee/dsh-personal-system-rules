@@ -341,7 +341,14 @@ test('the continuation guard steers an announcement-only turn with no tool calls
       assistant([], ['结论是配置已经生效，不需要再改。']),
     ])
     mounted.turnStopping(answered.agent)
-    assert.equal(answered.steered.length, 0, 'a plain final answer without a promise is left alone')
+    assert.equal(answered.steered.length, 0, 'a delivered conclusion is left alone')
+
+    const explained = steerAgent([
+      turnStart,
+      assistant([], ['这是完整解释。'.repeat(90) + '接下来模型会收到结果。']),
+    ])
+    mounted.turnStopping(explained.agent)
+    assert.equal(explained.steered.length, 0, 'a long explanation mentioning a next step is not hooked')
 
     const worked = steerAgent([
       turnStart,
