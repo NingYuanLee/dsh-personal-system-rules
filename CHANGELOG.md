@@ -5,6 +5,10 @@
 - 发布链路彻底去掉 npm 令牌：`release.yml` 的发布步骤不再读取 `secrets.NPM_TOKEN`，只用 npm 官方推荐的 trusted publishing (OIDC)——npm 用工作流的 OIDC id-token 换短时发布凭据，仓库里不再保存任何长期令牌，npm 同时自动附带 provenance。
 - 前提：npmjs.com 的包 Settings → Trusted publishing 需登记 Organization/user = `NingYuanLee`、Repository = `dsh-personal-system-rules`、Workflow filename = `release.yml`、Environment 留空。GitHub Release 与 tgz 产出不变，无运行时改动。
 
+## 0.7.4 — 2026-12-01
+
+- 修复静默守卫默认文案让模型误以为要停下来的问题：提醒以 user 角色消息注入本轮，旧默认文案以「请在本步开头用一句话说明……」开头，模型容易只回这一句话便以纯文字回复结束本轮。新文案明确标注为自动提醒、不是用户新指令，要求进度说明与后续工具调用同处一条回复，只有任务完成或真实阻塞才正常收尾。设置页占位文案同步，`test/guards.test.js` 加回归测试锁住「自动提醒 / 不只发一句 / 同条回复带工具」三要素。
+
 ## 0.7.3 — 2026-11-06
 
 - 把 `engines.dsh` 放宽为 `>=0.2.1-rc.2 <0.3.0-0 || >=0.2.2-0 <0.3.0-0`，让声明区间覆盖本插件实测通过的 DSH 0.2.2 预发布线；原单区间写法会排除 0.2.2 预发布，而 peer 区间本就接受它。运行时无改动。

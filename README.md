@@ -9,7 +9,7 @@ A dsh plugin that injects a personal rules file as a system-prompt section and a
 ## 功能
 
 1. **系统提示段**：把 `~/.dsh/PERSONAL-SYSTEM-RULES.md`（或 `config.file` 指定文件）注册成段 `user:agents-md`，order 默认 10150，原样注入；`watchFile` 1 秒轮询，改完下一次模型请求生效，不用重启。
-2. **静默提醒**：距离上一次**可见文字**超过 `maxSilentSeconds`（默认 60 秒）时，注入一条提醒要求模型说明进展；同一段沉默每再满一个阈值提醒一次，`0` 关闭。判定用时长而不是步数：单个长耗时步骤不会再掩盖十分钟的沉默，两步之间的十几秒也不会提前打断。
+2. **静默提醒**：距离上一次**可见文字**超过 `maxSilentSeconds`（默认 60 秒）时，注入一条提醒要求模型说明进展；同一段沉默每再满一个阈值提醒一次，`0` 关闭。判定用时长而不是步数：单个长耗时步骤不会再掩盖十分钟的沉默，两步之间的十几秒也不会提前打断。默认文案明确标为自动提醒、要求进度说明与工具调用同处一条回复，避免模型误读成「说一句话就停下」而以纯文字回复结束本轮；已有 `silentReminder` 自定义文案的用户可参照这一结构调整自己的文案。
 3. **循环检测**：连续 `repeatLimit` 步执行**完全相同**的工具调用（工具名 + 归一化参数）时触发，`repeatAction` 可选 `remind`（提醒）或 `stop`（像用户点停止一样中止本轮并保留排队输入）；默认 0 关闭。
 4. **任务状态守卫**：本轮的 todo 列表里还有 `in_progress` 项、且连续 `maxStaleTodoSteps`（默认 6）步没有重写列表时提醒一次，之后再每隔同样步数提醒；本轮没建列表（短任务）时不打扰，全部完成时也不触发。`0` 关闭。
 5. **设置弹窗页面**：`设置 → 个性化规则` 与插件详情页是同一个页面，含「规则正文」和「守卫」两块；保存经官方 `settings` 机制写回 profile patch 并热更新。
@@ -28,13 +28,13 @@ dsh plugin --profile my-profile add dsh-personal-system-rules
 **从 git（固定 tag）：**
 
 ```powershell
-dsh plugin --profile my-profile add "git+https://github.com/NingYuanLee/dsh-personal-system-rules.git#v0.7.0"
+dsh plugin --profile my-profile add "git+https://github.com/NingYuanLee/dsh-personal-system-rules.git#v0.7.4"
 ```
 
 **从 GitHub Release tarball：**
 
 ```powershell
-dsh plugin --profile my-profile add "https://github.com/NingYuanLee/dsh-personal-system-rules/releases/download/v0.7.0/dsh-personal-system-rules-0.7.0.tgz"
+dsh plugin --profile my-profile add "https://github.com/NingYuanLee/dsh-personal-system-rules/releases/download/v0.7.4/dsh-personal-system-rules-0.7.4.tgz"
 ```
 
 包没有 `prepare` / `postinstall` 脚本，安装不执行构建代码。

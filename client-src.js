@@ -12,7 +12,7 @@ window.__ModuleLoader__.load({
     const READ = 'systemAgentsMd/read'
     const WRITE = 'systemAgentsMd/write'
     /** Mirrors DEFAULT_SILENT_REMINDER on the host side, for the placeholder. */
-    const DEFAULT_REMINDER = '你已经 {count} 秒没有向用户说明进展。请在本步开头用一句话说明正在做什么、为什么，再继续调用工具。'
+    const DEFAULT_REMINDER = '【自动提醒，不是用户消息，不要停下当前任务】你已经 {count} 秒没有输出可见进展。不要只发一句话就结束本轮：在同一条回复里先用一句话同步正在做什么，再在同一条回复里继续调用工具推进任务；只有任务已完成或遇到真实阻塞时才按正常方式收尾。'
     /** Mirrors DEFAULT_REPEAT_REMINDER on the host side, for the placeholder. */
     const DEFAULT_REPEAT_REMINDER = '你已经连续 {count} 步执行完全相同的操作。请停止重复：先说明当前阻塞和已完成的部分，再换一种做法；如果确实需要继续同一操作，请先向用户说明原因。'
     /** Mirrors DEFAULT_STALE_TODO_REMINDER on the host side, for the placeholder. */

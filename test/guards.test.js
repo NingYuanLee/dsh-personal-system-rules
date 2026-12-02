@@ -119,6 +119,26 @@ test('the merged silent guard still reminds steps without visible text', async (
   }
 })
 
+test('the default silent reminder tells the model not to stop after one sentence', async () => {
+  const mounted = mount({ maxSilentSeconds: 60, repeatLimit: 0 })
+  try {
+    const now = Date.now()
+    const quiet = fakeAgent([
+      at(turnStart, now - 5 * 60_000),
+      at(assistant([['read', '{"file_path":"a.md"}']]), now - 4 * 60_000),
+    ])
+    const decision = await mounted.preStep(quiet)
+    assert.equal(decision.messages.length, 1)
+    const text = decision.messages[0].content[0].text
+    assert.match(text, /自动提醒/, 'frames itself as automatic, not a user message')
+    assert.match(text, /不要停下|不要只发一句话就结束/, 'forbids a text-only stopping reply')
+    assert.match(text, /同一条回复里.*继续调用工具/, 'binds the progress line to a tool call in the same reply')
+    assert.doesNotMatch(text, /请在本步开头用一句话说明/, 'the old say-one-sentence-first wording is gone')
+  } finally {
+    mounted.dispose()
+  }
+})
+
 test('the silent guard stays quiet while the user has waited less than the limit', async () => {
   const mounted = mount({ maxSilentSeconds: 60, repeatLimit: 0 })
   try {
