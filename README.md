@@ -14,7 +14,9 @@ A dsh plugin that injects a personal rules file as a system-prompt section and a
 4. **任务状态守卫**：本轮的 todo 列表里还有 `in_progress` 项、且连续 `maxStaleTodoSteps`（默认 6）步没有重写列表时提醒一次，之后再每隔同样步数提醒；本轮没建列表（短任务）时不打扰，全部完成时也不触发。`0` 关闭。
 5. **设置弹窗页面**：`设置 → 个性化规则` 与插件详情页是同一个页面，含「规则正文」和「守卫」两块；保存经官方 `settings` 机制写回 profile patch 并热更新。
 
-三个守卫共用同一个 `agent/pre-step` 钩子；检测逻辑是纯函数，独立测试。
+前三个守卫共用同一个 `agent/pre-step` 钩子；续行守卫用宿主的 `agent/turn-stopping` 事件。检测逻辑是纯函数，独立测试。
+
+6. **续行守卫（机制级）**：模型以纯文字回复结束本轮、而本轮 todo 列表还有未完成项时，守卫在 `agent/turn-stopping` 里用 `agent.steer()` 把一条续行消息塞回 inbox，循环因此再跑一步而不是关闭本轮。这不依赖模型听话：文案只是辅助，拦截动作本身由宿主钩子完成。列表全部完成、没有列表（短任务可不写）时不干预；同一轮内最多续行 `maxContinuations`（默认 3）次，避免真的卡死时无限续行。`continuationGuard: false` 或 `maxContinuations: 0` 关闭。
 
 ## 安装
 

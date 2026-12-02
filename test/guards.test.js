@@ -139,6 +139,112 @@ test('the default silent reminder tells the model not to stop after one sentence
   }
 })
 
+function mountContinuation(config) {
+  const handlers = {}
+  const disposers = []
+  const ctx = {
+    effect(execute) {
+      const dispose = execute()
+      if (typeof dispose === 'function') disposers.push(dispose)
+      return dispose
+    },
+    on(event, handler) {
+      handlers[event] = handler
+      return () => { delete handlers[event] }
+    },
+    systemPrompt: { section: () => () => {} },
+    provide() {},
+  }
+  apply(ctx, config)
+  return {
+    turnStopping: (agent) => handlers['agent/turn-stopping']({ agent, turn: 1, signal: new AbortController().signal }),
+    dispose: () => { for (const dispose of disposers) dispose() },
+  }
+}
+
+function steerAgent(events) {
+  const steered = []
+  const agent = fakeAgent(events)
+  agent.steer = (message) => steered.push(message)
+  return { agent, steered }
+}
+
+test('the continuation guard steers a text-only turn end with open todo items', () => {
+  const mounted = mountContinuation({ maxSilentSeconds: 0, repeatLimit: 0 })
+  try {
+    const { agent, steered } = steerAgent([
+      turnStart,
+      todoWrite([{ content: 'a', status: 'in_progress' }, { content: 'b', status: 'pending' }]),
+      assistant([], ['先说明一句']),
+    ])
+    mounted.turnStopping(agent)
+    assert.equal(steered.length, 1, 'a premature text-only stop is steered back')
+    assert.match(steered[0].content[0].text, /自动续行/)
+    assert.match(steered[0].content[0].text, /还有 2 项未完成/)
+  } finally {
+    mounted.dispose()
+  }
+})
+
+test('the continuation guard lets finished or listless turns close', () => {
+  const mounted = mountContinuation({ maxSilentSeconds: 0, repeatLimit: 0 })
+  try {
+    const finished = steerAgent([
+      turnStart,
+      todoWrite([{ content: 'a', status: 'completed' }]),
+      assistant([], ['全部完成']),
+    ])
+    mounted.turnStopping(finished.agent)
+    assert.equal(finished.steered.length, 0, 'an all-completed list ends legitimately')
+
+    const listless = steerAgent([turnStart, assistant([], ['短任务直接答复'])])
+    mounted.turnStopping(listless.agent)
+    assert.equal(listless.steered.length, 0, 'no todo list means the model may be done')
+
+    const toolStep = steerAgent([
+      turnStart,
+      todoWrite([{ content: 'a', status: 'in_progress' }]),
+      assistant([['read', '{"file_path":"a.md"}']], ['继续做']),
+    ])
+    mounted.turnStopping(toolStep.agent)
+    assert.equal(toolStep.steered.length, 0, 'a tool-carrying step is not a text-only stop')
+  } finally {
+    mounted.dispose()
+  }
+})
+
+test('the continuation guard stops steering after the per-agent budget', () => {
+  const mounted = mountContinuation({ maxSilentSeconds: 0, repeatLimit: 0, maxContinuations: 2 })
+  try {
+    const { agent, steered } = steerAgent([
+      turnStart,
+      todoWrite([{ content: 'a', status: 'in_progress' }]),
+      assistant([], ['又停下了']),
+    ])
+    mounted.turnStopping(agent)
+    mounted.turnStopping(agent)
+    mounted.turnStopping(agent)
+    assert.equal(steered.length, 2, 'the budget caps forced continuations')
+  } finally {
+    mounted.dispose()
+  }
+})
+
+test('the continuation guard can be disabled', () => {
+  const mounted = mountContinuation({ maxSilentSeconds: 0, repeatLimit: 0, continuationGuard: false })
+  try {
+    const { agent, steered } = steerAgent([
+      turnStart,
+      todoWrite([{ content: 'a', status: 'in_progress' }]),
+      assistant([], ['停下']),
+    ])
+    mounted.turnStopping(agent)
+    assert.equal(steered.length, 0)
+  } finally {
+    mounted.dispose()
+  }
+})
+
 test('the silent guard stays quiet while the user has waited less than the limit', async () => {
   const mounted = mount({ maxSilentSeconds: 60, repeatLimit: 0 })
   try {

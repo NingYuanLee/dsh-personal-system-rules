@@ -4,7 +4,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { MAX_BYTES, readAgentsFile, writeAgentsFile } from './file.js'
-import { countRepeatSteps, silentMs, staleTodoSteps } from './loop-guard.js'
+import { countRepeatSteps, lastStepWasTextOnly, openTodoCount, silentMs, staleTodoSteps } from './loop-guard.js'
 
 /** Cordis plugin name. */
 export const name = 'system-agents-md'
@@ -39,6 +39,9 @@ const DEFAULT_REPEAT_REMINDER = '你已经连续 {count} 步执行完全相同�
 
 /** Default reminder used when the task list stops moving while items stay in progress. */
 const DEFAULT_STALE_TODO_REMINDER = '任务列表里有 {inProgress} 项仍标着进行中，但已连续 {count} 步没有更新。请重写 todo 列表：把已完成的项标成 completed，只留下真正在做的一项，再继续。'
+
+/** Default steering text used when a text-only turn end leaves todo items open. */
+const DEFAULT_CONTINUATION_MESSAGE = '【自动续行】你刚以纯文字回复结束了本轮，但任务列表里还有 {open} 项未完成。不要停下：立刻继续调用工具推进未完成项；确实遇到阻塞就说明阻塞点和需要用户提供的条件。'
 
 /** Wire namespace for the detail-page editor and the settings dialog. */
 export const FILE_SERVICE = 'systemAgentsMd'
@@ -85,6 +88,9 @@ async function loadConfigSchema() {
     repeatReminder: z.string().default('').volatile(),
     maxStaleTodoSteps: z.number().min(0).default(DEFAULT_MAX_STALE_TODO_STEPS).volatile(),
     staleTodoReminder: z.string().default('').volatile(),
+    continuationGuard: z.boolean().default(true).volatile(),
+    continuationMessage: z.string().default('').volatile(),
+    maxContinuations: z.number().min(0).default(3).volatile(),
   })
 }
 
@@ -157,6 +163,11 @@ function resolveSettings(config = {}) {
   const maxStaleTodoSteps = Number.isFinite(staleStepsValue) ? Math.max(0, Math.floor(staleStepsValue)) : DEFAULT_MAX_STALE_TODO_STEPS
   const staleReminderValue = unwrapVolatile(config.staleTodoReminder)
   const staleTemplate = typeof staleReminderValue === 'string' && staleReminderValue.trim() ? staleReminderValue : DEFAULT_STALE_TODO_REMINDER
+  const continuationGuard = unwrapVolatile(config.continuationGuard) !== false
+  const continuationValue = unwrapVolatile(config.continuationMessage)
+  const continuationTemplate = typeof continuationValue === 'string' && continuationValue.trim() ? continuationValue : DEFAULT_CONTINUATION_MESSAGE
+  const continuationsValue = Number(unwrapVolatile(config.maxContinuations))
+  const maxContinuations = Number.isFinite(continuationsValue) ? Math.max(0, Math.floor(continuationsValue)) : 3
   return {
     file,
     order,
@@ -168,6 +179,9 @@ function resolveSettings(config = {}) {
     repeatTemplate,
     maxStaleTodoSteps,
     staleTemplate,
+    continuationGuard,
+    continuationTemplate,
+    maxContinuations,
   }
 }
 
@@ -441,6 +455,37 @@ export function apply(ctx, config = {}) {
 
     return additions.length === 0 ? decision : { ...decision, messages: additions }
   }), 'system-agents-md.guards')
+
+  // Continuation guard: the mechanism-level counterpart of the silent
+  // reminder. The host emits `agent/turn-stopping` when the model ends a turn
+  // with a text-only reply (no tool calls); a listener that calls
+  // `agent.steer()` there makes the loop re-read its inbox and run another
+  // step instead of closing the turn. Steer only on evidence of a premature
+  // stop: the turn's newest todo list still has unfinished items. A finished
+  // list, no list, or an exhausted per-turn budget lets the turn close.
+  const continuations = new WeakMap()
+  ctx.effect(() => ctx.on('agent/turn-stopping', (payload) => {
+    const agent = payload?.agent
+    if (agent === undefined || typeof agent.steer !== 'function') return
+    if (!current.continuationGuard || current.maxContinuations <= 0) {
+      continuations.delete(agent)
+      return
+    }
+    if (!lastStepWasTextOnly(agent)) return
+    const { hasList, open } = openTodoCount(agent)
+    if (!hasList || open === 0) {
+      continuations.delete(agent)
+      return
+    }
+    const state = continuations.get(agent)
+    const used = state !== undefined && state.turn === payload.turn ? state.count : 0
+    if (used >= current.maxContinuations) return
+    continuations.set(agent, { turn: payload.turn, count: used + 1 })
+    agent.steer(createUserMessage({
+      content: [{ type: 'text', text: current.continuationTemplate.replaceAll('{open}', String(open)) }],
+      source: { kind: 'system-agents-md', form: 'notice', summary: 'continuation: ' + open + ' todo items still open' },
+    }))
+  }), 'system-agents-md.continuation')
 
   // The settings dialog owns this plugin's page now, so the auto-generated form
   // would be a second, conflicting surface. Registered inside an optional

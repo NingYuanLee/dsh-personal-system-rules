@@ -175,6 +175,56 @@ function parseTodoList(raw) {
  * @param {object} agent live agent (session surface + eventAt)
  * @returns {{ steps: number, inProgress: number, hasList: boolean }}
  */
+/**
+ * The newest todo list written in the current turn, or null when none was.
+ * @param {object} agent live agent (session surface + eventAt)
+ * @returns {object[] | null}
+ */
+export function newestTodoList(agent) {
+  const nodes = agent?.session?.surface?.nodes
+  if (!Array.isArray(nodes)) return null
+  for (let index = nodes.length - 1; index >= 0; index -= 1) {
+    const event = agent.session.eventAt(nodes[index])
+    if (event === undefined) continue
+    if (event.type === 'assistant/message') {
+      const todos = todoWriteList(event.data?.message)
+      if (todos !== null) return todos
+      continue
+    }
+    if (event.type === 'turn/start') break
+    if (event.type === 'user/message' && event.data?.source?.kind === 'user') break
+  }
+  return null
+}
+
+/**
+ * Unfinished items in the current turn's newest todo list. This is the
+ * evidence the turn-stopping continuation uses: a text-only turn end with
+ * items still open is a premature stop, while an all-completed list is a
+ * legitimate finish and must not be overridden.
+ * @param {object} agent live agent (session surface + eventAt)
+ * @returns {{ hasList: boolean, open: number }}
+ */
+export function openTodoCount(agent) {
+  const todos = newestTodoList(agent)
+  if (todos === null) return { hasList: false, open: 0 }
+  return { hasList: true, open: todos.filter((todo) => todo?.status !== 'completed').length }
+}
+
+/** Whether the newest assistant step in the current turn carried no tool call. */
+export function lastStepWasTextOnly(agent) {
+  const nodes = agent?.session?.surface?.nodes
+  if (!Array.isArray(nodes)) return false
+  for (let index = nodes.length - 1; index >= 0; index -= 1) {
+    const event = agent.session.eventAt(nodes[index])
+    if (event === undefined) continue
+    if (event.type === 'assistant/message') return messageSignatures(event.data?.message).length === 0
+    if (event.type === 'turn/start') break
+    if (event.type === 'user/message' && event.data?.source?.kind === 'user') break
+  }
+  return false
+}
+
 export function staleTodoSteps(agent) {
   const nodes = agent?.session?.surface?.nodes
   if (!Array.isArray(nodes)) return { steps: 0, inProgress: 0, hasList: false }

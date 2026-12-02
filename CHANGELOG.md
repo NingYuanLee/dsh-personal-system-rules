@@ -1,5 +1,10 @@
 # 更新日志
 
+## 0.7.5 — 2026-12-01
+
+- 新增机制级续行守卫，解决「文案改了仍可能被无视」的问题：监听宿主 `agent/turn-stopping` 事件，当模型以纯文字回复结束本轮、而本轮 todo 列表还有未完成项时，用 `agent.steer()` 塞回一条续行消息，循环再跑一步而不是关闭本轮。拦截不依赖模型读懂提醒，文案只是辅助。
+- 触发证据严格限定：必须已写 todo 列表且有未完成项、且最后一步无工具调用；列表全部完成、没写列表时放行，同一轮最多续行 3 次（`maxContinuations`），`continuationGuard: false` 可关闭。新增纯函数 `newestTodoList()`、`openTodoCount()`、`lastStepWasTextOnly()` 与 4 个回归测试。
+
 ## 未发布（Unreleased）
 
 - 发布链路彻底去掉 npm 令牌：`release.yml` 的发布步骤不再读取 `secrets.NPM_TOKEN`，只用 npm 官方推荐的 trusted publishing (OIDC)——npm 用工作流的 OIDC id-token 换短时发布凭据，仓库里不再保存任何长期令牌，npm 同时自动附带 provenance。
