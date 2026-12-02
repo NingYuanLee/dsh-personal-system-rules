@@ -10,33 +10,38 @@ const READ = "systemAgentsMd/read";
 const WRITE = "systemAgentsMd/write";
 const DEFAULT_REMINDER = "\u3010\u81EA\u52A8\u63D0\u9192\uFF0C\u4E0D\u662F\u7528\u6237\u6D88\u606F\uFF0C\u4E0D\u8981\u505C\u4E0B\u5F53\u524D\u4EFB\u52A1\u3011\u4F60\u5DF2\u7ECF {count} \u79D2\u6CA1\u6709\u8F93\u51FA\u53EF\u89C1\u8FDB\u5C55\u3002\u4E0D\u8981\u53EA\u53D1\u4E00\u53E5\u8BDD\u5C31\u7ED3\u675F\u672C\u8F6E\uFF1A\u5728\u540C\u4E00\u6761\u56DE\u590D\u91CC\u5148\u7528\u4E00\u53E5\u8BDD\u540C\u6B65\u6B63\u5728\u505A\u4EC0\u4E48\uFF0C\u518D\u5728\u540C\u4E00\u6761\u56DE\u590D\u91CC\u7EE7\u7EED\u8C03\u7528\u5DE5\u5177\u63A8\u8FDB\u4EFB\u52A1\uFF1B\u53EA\u6709\u4EFB\u52A1\u5DF2\u5B8C\u6210\u6216\u9047\u5230\u771F\u5B9E\u963B\u585E\u65F6\u624D\u6309\u6B63\u5E38\u65B9\u5F0F\u6536\u5C3E\u3002";
 const DEFAULT_REPEAT_REMINDER = "\u4F60\u5DF2\u7ECF\u8FDE\u7EED {count} \u6B65\u6267\u884C\u5B8C\u5168\u76F8\u540C\u7684\u64CD\u4F5C\u3002\u8BF7\u505C\u6B62\u91CD\u590D\uFF1A\u5148\u8BF4\u660E\u5F53\u524D\u963B\u585E\u548C\u5DF2\u5B8C\u6210\u7684\u90E8\u5206\uFF0C\u518D\u6362\u4E00\u79CD\u505A\u6CD5\uFF1B\u5982\u679C\u786E\u5B9E\u9700\u8981\u7EE7\u7EED\u540C\u4E00\u64CD\u4F5C\uFF0C\u8BF7\u5148\u5411\u7528\u6237\u8BF4\u660E\u539F\u56E0\u3002";
-const DEFAULT_STALE_TODO_REMINDER = "\u4EFB\u52A1\u5217\u8868\u91CC\u6709 {inProgress} \u9879\u4ECD\u6807\u7740\u8FDB\u884C\u4E2D\uFF0C\u4F46\u5DF2\u8FDE\u7EED {count} \u6B65\u6CA1\u6709\u66F4\u65B0\u3002\u8BF7\u91CD\u5199 todo \u5217\u8868\uFF1A\u628A\u5DF2\u5B8C\u6210\u7684\u9879\u6807\u6210 completed\uFF0C\u53EA\u7559\u4E0B\u771F\u6B63\u5728\u505A\u7684\u4E00\u9879\uFF0C\u518D\u7EE7\u7EED\u3002";
+const DEFAULT_CONTINUATION_MESSAGE = "\u3010\u81EA\u52A8\u7EED\u884C\u3011\u4F60\u521A\u4EE5\u7EAF\u6587\u5B57\u56DE\u590D\u7ED3\u675F\u4E86\u672C\u8F6E\uFF0C\u4F46\u4EFB\u52A1\u5217\u8868\u91CC\u8FD8\u6709 {open} \u9879\u672A\u6807\u5B8C\u6210\u3002\u5148\u5BF9\u8D26\u518D\u51B3\u5B9A\u53BB\u7559\uFF1A\u5DF2\u7ECF\u505A\u5B8C\u7684\u9879\u5C31\u7528 todo_write \u6807\u6210 completed \u5E76\u7ED9\u51FA\u7ED3\u679C\uFF1B\u8FD8\u6CA1\u505A\u5B8C\u7684\u7ACB\u523B\u7EE7\u7EED\u8C03\u7528\u5DE5\u5177\u63A8\u8FDB\uFF1B\u786E\u5B9E\u963B\u585E\u5C31\u8BF4\u660E\u963B\u585E\u70B9\u548C\u9700\u8981\u7528\u6237\u63D0\u4F9B\u7684\u6761\u4EF6\u3002";
+const DEFAULT_ANNOUNCEMENT_MESSAGE = "\u3010\u81EA\u52A8\u7EED\u884C\u3011\u672C\u8F6E\u4F60\u53EA\u8BF4\u4E86\u51C6\u5907\u505A\u4EC0\u4E48\uFF0C\u5374\u6CA1\u6709\u8C03\u7528\u4EFB\u4F55\u5DE5\u5177\u3002\u73B0\u5728\u4E0D\u8981\u518D\u590D\u8FF0\u8BA1\u5212\uFF1A\u7ACB\u523B\u8C03\u7528\u5DE5\u5177\u6267\u884C\u521A\u624D\u627F\u8BFA\u7684\u4E0B\u4E00\u6B65\uFF1B\u5982\u679C\u4EFB\u52A1\u5176\u5B9E\u5DF2\u7ECF\u5B8C\u6210\uFF0C\u5C31\u660E\u786E\u7ED9\u51FA\u6700\u7EC8\u7ED3\u679C\uFF1B\u5982\u679C\u9047\u5230\u963B\u585E\uFF0C\u5C31\u8BF4\u660E\u963B\u585E\u70B9\u548C\u9700\u8981\u7528\u6237\u63D0\u4F9B\u7684\u6761\u4EF6\u3002";
 const zh = {
   nav: "\u4E2A\u6027\u5316\u89C4\u5219",
   title: "\u4E2A\u6027\u5316\u89C4\u5219",
-  settingsIntro: "\u8FD9\u91CC\u914D\u7F6E\u6CE8\u5165\u7CFB\u7EDF\u63D0\u793A\u7684\u89C4\u5219\u6B63\u6587\u4E0E\u9759\u9ED8\u5B88\u536B\u3002\u4FDD\u5B58\u540E\u4E0B\u4E00\u6B21\u6A21\u578B\u8BF7\u6C42\u751F\u6548\uFF0C\u4E0D\u7528\u91CD\u542F\uFF1B\u6781\u7B80\u6A21\u5F0F\u4E0B\u6574\u6BB5\u4E0D\u751F\u6548\u3002",
+  settingsIntro: "\u8FD9\u91CC\u914D\u7F6E\u6CE8\u5165\u7CFB\u7EDF\u63D0\u793A\u7684\u89C4\u5219\u6B63\u6587\u4E0E\u4E24\u4E2A\u5B88\u536B\uFF1A\u9632\u95F7\u5934\u3001\u9632\u5047\u505C\u3002\u4FDD\u5B58\u540E\u4E0B\u4E00\u6B21\u6A21\u578B\u8BF7\u6C42\u751F\u6548\uFF0C\u4E0D\u7528\u91CD\u542F\uFF1B\u6781\u7B80\u6A21\u5F0F\u4E0B\u6574\u6BB5\u4E0D\u751F\u6548\u3002",
   pathHint: "\u89C4\u5219\u6587\u4EF6\u56FA\u5B9A\u4E3A `$DSH_HOME/PERSONAL-SYSTEM-RULES.md`\uFF08\u672C\u673A\u4E3A `~/.dsh/PERSONAL-SYSTEM-RULES.md`\uFF09\uFF1B\u5982\u786E\u9700\u6539\u8DEF\u5F84\uFF0C\u8BF7\u5728 profile \u7684 `cordis.patch.yml` \u91CC\u914D\u7F6E `file`\u3002",
   effective: "\u5F53\u524D\u751F\u6548\u6587\u4EF6",
   rulesTitle: "\u89C4\u5219\u6B63\u6587",
   guardTitle: "\u5B88\u536B",
-  silentTitle: "\u9759\u9ED8\u63D0\u9192",
+  silentTitle: "\u9632\u95F7\u5934",
   guardStepsLabel: "\u591A\u4E45\u6CA1\u6709\u53EF\u89C1\u8F93\u51FA\u5C31\u63D0\u9192\uFF08\u79D2\uFF09",
-  guardStepsHint: "\u8FBE\u5230\u8BE5\u65F6\u957F\u65F6\u63D0\u9192\u4E00\u6B21\uFF0C\u4E4B\u540E\u6BCF\u518D\u6EE1\u540C\u6837\u65F6\u957F\u63D0\u9192\u4E00\u6B21\uFF1B0 \u8868\u793A\u5173\u95ED\u3002\u9ED8\u8BA4 60 \u79D2\u3002",
-  guardReminderLabel: "\u63D0\u9192\u6587\u6848",
+  guardStepsHint: "\u957F\u65F6\u95F4\u6C89\u9ED8\u4E0E\u91CD\u590D\u540C\u4E00\u64CD\u4F5C\u5408\u5E76\u6210\u4E00\u6761\u63D0\u9192\uFF1B\u8FBE\u5230\u8BE5\u65F6\u957F\u65F6\u63D0\u9192\u4E00\u6B21\uFF0C\u4E4B\u540E\u6BCF\u518D\u6EE1\u540C\u6837\u65F6\u957F\u63D0\u9192\u4E00\u6B21\uFF1B0 \u8868\u793A\u5173\u95ED\u6C89\u9ED8\u68C0\u6D4B\u3002\u9ED8\u8BA4 60 \u79D2\u3002",
+  guardReminderLabel: "\u6C89\u9ED8\u63D0\u9192\u6587\u6848",
   guardReminderHint: "\u53EF\u7528 {count} \u8868\u793A\u5F53\u524D\u5DF2\u9759\u9ED8\u7684\u79D2\u6570\uFF1B\u7559\u7A7A\u4F7F\u7528\u9ED8\u8BA4\u6587\u6848\u3002",
-  loopTitle: "\u5FAA\u73AF\u68C0\u6D4B",
+  loopTitle: "\u9632\u95F7\u5934 \xB7 \u91CD\u590D\u52A8\u4F5C",
   loopLimitLabel: "\u540C\u4E00\u64CD\u4F5C\u7684\u6700\u5927\u91CD\u590D\u6B21\u6570",
-  loopLimitHint: "\u8FDE\u7EED\u8FD9\u4E48\u591A\u6B65\u6267\u884C\u5B8C\u5168\u76F8\u540C\u7684\u5DE5\u5177\u8C03\u7528\u65F6\u89E6\u53D1\uFF1B0 \u8868\u793A\u5173\u95ED\uFF0C\u9ED8\u8BA4\u5173\u95ED\u3002",
-  loopActionLabel: "\u89E6\u53D1\u540E\u7684\u52A8\u4F5C",
-  loopActionRemind: "\u63D0\u9192\u6A21\u578B\uFF08\u7EE7\u7EED\uFF09",
+  loopLimitHint: "\u8FDE\u7EED\u8FD9\u4E48\u591A\u6B65\u6267\u884C\u5B8C\u5168\u76F8\u540C\u7684\u5DE5\u5177\u8C03\u7528\u65F6\u89E6\u53D1\uFF0C\u4E0E\u6C89\u9ED8\u63D0\u9192\u5408\u5E76\u6210\u4E00\u6761\uFF1B0 \u8868\u793A\u5173\u95ED\uFF0C\u9ED8\u8BA4\u5173\u95ED\u3002",
+  loopActionLabel: "\u91CD\u590D\u89E6\u53D1\u540E\u7684\u52A8\u4F5C",
+  loopActionRemind: "\u5408\u5E76\u63D0\u9192\uFF08\u7EE7\u7EED\uFF09",
   loopActionStop: "\u76F4\u63A5\u53EB\u505C\u672C\u8F6E",
-  loopReminderLabel: "\u63D0\u9192\u6587\u6848",
+  loopReminderLabel: "\u91CD\u590D\u63D0\u9192\u6587\u6848",
   loopReminderHint: "\u53EF\u7528 {count} \u8868\u793A\u5DF2\u91CD\u590D\u7684\u6B65\u6570\uFF1B\u7559\u7A7A\u4F7F\u7528\u9ED8\u8BA4\u6587\u6848\u3002",
-  staleTitle: "\u4EFB\u52A1\u72B6\u6001",
-  staleStepsLabel: "\u4EFB\u52A1\u5217\u8868\u672A\u66F4\u65B0\u7684\u6B65\u6570\u9608\u503C",
-  staleStepsHint: "\u5217\u8868\u91CC\u8FD8\u6709\u300C\u8FDB\u884C\u4E2D\u300D\u7684\u9879\u3001\u4E14\u8FDE\u7EED\u8FD9\u4E48\u591A\u6B65\u6CA1\u6709\u91CD\u5199 todo \u65F6\u63D0\u9192\uFF1B0 \u8868\u793A\u5173\u95ED\u3002\u9ED8\u8BA4 6\u3002",
-  staleReminderLabel: "\u63D0\u9192\u6587\u6848",
-  staleReminderHint: "\u53EF\u7528 {count} \u8868\u793A\u672A\u66F4\u65B0\u7684\u6B65\u6570\u3001{inProgress} \u8868\u793A\u8FDB\u884C\u4E2D\u7684\u9879\u6570\uFF1B\u7559\u7A7A\u4F7F\u7528\u9ED8\u8BA4\u6587\u6848\u3002",
+  continuationTitle: "\u9632\u5047\u505C",
+  continuationEnabledLabel: "\u542F\u7528\u9632\u5047\u505C",
+  continuationEnabledHint: "\u7EAF\u6587\u5B57\u7ED3\u675F\u672C\u8F6E\u4F46\u660E\u663E\u6CA1\u6536\u5C3E\u65F6\uFF0C\u5F3A\u5236\u7EED\u884C\u4E00\u6B65\u5148\u5BF9\u8D26\u3002",
+  continuationLimitLabel: "\u540C\u4E00\u8F6E\u6700\u591A\u7EED\u884C\u6B21\u6570",
+  continuationLimitHint: "0 \u8868\u793A\u5173\u95ED\uFF1B\u9ED8\u8BA4 3 \u6B21\uFF0C\u907F\u514D\u771F\u5361\u6B7B\u65F6\u65E0\u9650\u7EED\u884C\u3002",
+  continuationReminderLabel: "\u6709\u672A\u6807\u5B8C\u6210\u9879\u65F6\u7684\u7EED\u884C\u6587\u6848",
+  continuationReminderHint: "\u53EF\u7528 {open} \u8868\u793A\u672A\u6807\u5B8C\u6210\u7684\u9879\u6570\uFF1B\u7559\u7A7A\u4F7F\u7528\u9ED8\u8BA4\u6587\u6848\u3002",
+  announcementReminderLabel: "\u53EA\u8BF4\u4E0D\u505A\u65F6\u7684\u7EED\u884C\u6587\u6848",
+  announcementReminderHint: "\u6574\u8F6E\u6CA1\u6709\u5DE5\u5177\u8C03\u7528\u3001\u53EA\u5BA3\u5E03\u8981\u505A\u65F6\u4F7F\u7528\uFF1B\u7559\u7A7A\u4F7F\u7528\u9ED8\u8BA4\u6587\u6848\u3002",
   invalidLimit: "\u91CD\u590D\u6B21\u6570\u5FC5\u987B\u662F\u4E0D\u5C0F\u4E8E 0 \u7684\u6574\u6570\u3002",
   saveGuard: "\u4FDD\u5B58\u5B88\u536B",
   savingGuard: "\u4FDD\u5B58\u4E2D",
@@ -66,29 +71,33 @@ const zh = {
 const en = {
   nav: "Personalized rules",
   title: "Personalized rules",
-  settingsIntro: "Configure the rules body injected into the system prompt and the silent-step guard. A save applies on the next model request; no restart. The section is inactive in the minimal preset.",
+  settingsIntro: "Configure the rules body injected into the system prompt and the two guards: anti-head-down and anti-fake-stop. A save applies on the next model request; no restart. The section is inactive in the minimal preset.",
   pathHint: "The rules file is fixed at `$DSH_HOME/PERSONAL-SYSTEM-RULES.md` (`~/.dsh/PERSONAL-SYSTEM-RULES.md` here). To change the path, set `file` in the profile `cordis.patch.yml`.",
   effective: "Effective file",
   rulesTitle: "Rules body",
   guardTitle: "Guards",
-  silentTitle: "Silent reminder",
+  silentTitle: "Anti-head-down",
   guardStepsLabel: "Seconds without visible output before reminding",
-  guardStepsHint: "Reminds once when reached, then once per further interval; 0 disables it. Default 60 seconds.",
-  guardReminderLabel: "Reminder text",
+  guardStepsHint: "Silence and repeated actions merge into one notice; reminds once when reached, then once per further interval; 0 disables silence detection. Default 60 seconds.",
+  guardReminderLabel: "Silence notice text",
   guardReminderHint: "Use {count} for the seconds of silence; leave blank for the default.",
-  loopTitle: "Loop detection",
+  loopTitle: "Anti-head-down \xB7 repeated action",
   loopLimitLabel: "Maximum repeats of the same action",
-  loopLimitHint: "Triggers after this many consecutive identical tool-call steps; 0 disables it (default).",
-  loopActionLabel: "Action when triggered",
-  loopActionRemind: "Remind the model (continue)",
+  loopLimitHint: "Triggers after this many consecutive identical tool-call steps and merges with the silence notice; 0 disables it (default).",
+  loopActionLabel: "Action when repetition triggers",
+  loopActionRemind: "Merged notice (continue)",
   loopActionStop: "Stop this turn",
-  loopReminderLabel: "Reminder text",
-  loopReminderHint: "Use {count} for the repeated step count; leave blank for the default.",
-  staleTitle: "Task status",
-  staleStepsLabel: "Steps without a todo update",
-  staleStepsHint: "Triggers while the list still has items in progress and it has not been rewritten for this many steps; 0 disables it. Default 6.",
-  staleReminderLabel: "Reminder text",
-  staleReminderHint: "Use {count} for the stale step count and {inProgress} for the in-progress items; leave blank for the default.",
+  loopReminderLabel: "Repeat notice text",
+  loopReminderHint: "Use {count} for repeated steps; leave blank for the default.",
+  continuationTitle: "Anti-fake-stop",
+  continuationEnabledLabel: "Enable anti-fake-stop",
+  continuationEnabledHint: "Steer one reconciliation step when a text-only ending is clearly unfinished.",
+  continuationLimitLabel: "Max continuations per turn",
+  continuationLimitHint: "0 disables it; default 3, so a genuinely stuck model is not steered forever.",
+  continuationReminderLabel: "Continuation text for unmarked items",
+  continuationReminderHint: "Use {open} for items not marked completed; leave blank for the default.",
+  announcementReminderLabel: "Continuation text for announcement-only turns",
+  announcementReminderHint: "Used when a turn calls no tool and only announces work; leave blank for the default.",
   invalidLimit: "The repeat limit must be an integer of 0 or more.",
   saveGuard: "Save guards",
   savingGuard: "Saving",
@@ -202,7 +211,8 @@ function RulesSection(props) {
   const area = useRef(null);
   const reminderArea = useRef(null);
   const loopArea = useRef(null);
-  const staleArea = useRef(null);
+  const continuationArea = useRef(null);
+  const announcementArea = useRef(null);
   const request = useRef(0);
   const [configPhase, setConfigPhase] = useState("loading");
   const [configNs, setConfigNs] = useState(SETTINGS_NS);
@@ -214,8 +224,10 @@ function RulesSection(props) {
   const [repeatLimitDraft, setRepeatLimitDraft] = useState("");
   const [repeatActionDraft, setRepeatActionDraft] = useState("remind");
   const [loopReminderDraft, setLoopReminderDraft] = useState("");
-  const [staleStepsDraft, setStaleStepsDraft] = useState("");
-  const [staleReminderDraft, setStaleReminderDraft] = useState("");
+  const [continuationEnabledDraft, setContinuationEnabledDraft] = useState(true);
+  const [continuationLimitDraft, setContinuationLimitDraft] = useState("");
+  const [continuationReminderDraft, setContinuationReminderDraft] = useState("");
+  const [announcementReminderDraft, setAnnouncementReminderDraft] = useState("");
   function applyLoaded(value) {
     setPath(value.path || "");
     setDraft(value.text || "");
@@ -287,8 +299,10 @@ function RulesSection(props) {
       setRepeatLimitDraft(Number.isFinite(value.repeatLimit) && value.repeatLimit > 0 ? String(value.repeatLimit) : "");
       setRepeatActionDraft(value.repeatAction === "stop" ? "stop" : "remind");
       setLoopReminderDraft(typeof value.repeatReminder === "string" ? value.repeatReminder : "");
-      setStaleStepsDraft(Number.isFinite(value.maxStaleTodoSteps) && value.maxStaleTodoSteps > 0 ? String(value.maxStaleTodoSteps) : "");
-      setStaleReminderDraft(typeof value.staleTodoReminder === "string" ? value.staleTodoReminder : "");
+      setContinuationEnabledDraft(value.continuationGuard !== false);
+      setContinuationLimitDraft(Number.isFinite(value.maxContinuations) ? String(value.maxContinuations) : "");
+      setContinuationReminderDraft(typeof value.continuationMessage === "string" ? value.continuationMessage : "");
+      setAnnouncementReminderDraft(typeof value.announcementContinuationMessage === "string" ? value.announcementContinuationMessage : "");
       setRevision(Number.isFinite(row.revision) ? row.revision : 0);
       setConfigPhase("ready");
     } catch (error) {
@@ -318,6 +332,18 @@ function RulesSection(props) {
     element.style.height = "auto";
     element.style.height = Math.min(element.scrollHeight, 240) + "px";
   }, [loopReminderDraft, configPhase]);
+  useEffect(() => {
+    const element = continuationArea.current;
+    if (!element) return;
+    element.style.height = "auto";
+    element.style.height = Math.min(element.scrollHeight, 240) + "px";
+  }, [continuationReminderDraft, configPhase]);
+  useEffect(() => {
+    const element = announcementArea.current;
+    if (!element) return;
+    element.style.height = "auto";
+    element.style.height = Math.min(element.scrollHeight, 240) + "px";
+  }, [announcementReminderDraft, configPhase]);
   async function save() {
     const ticket = ++request.current;
     setBusy(true);
@@ -390,16 +416,17 @@ function RulesSection(props) {
     }
     const reminder = reminderDraft.trim() === "" ? "" : reminderDraft;
     const loopReminder = loopReminderDraft.trim() === "" ? "" : loopReminderDraft;
-    const staleText = staleStepsDraft.trim();
-    let staleSteps = 0;
-    if (staleText !== "") {
-      staleSteps = Number(staleText);
-      if (!Number.isInteger(staleSteps) || staleSteps < 0) {
-        setConfigNote({ tone: "error", text: tr("invalidSteps") });
+    const continuationText = continuationLimitDraft.trim();
+    let continuationLimit = 3;
+    if (continuationText !== "") {
+      continuationLimit = Number(continuationText);
+      if (!Number.isInteger(continuationLimit) || continuationLimit < 0) {
+        setConfigNote({ tone: "error", text: tr("invalidLimit") });
         return;
       }
     }
-    const staleReminder = staleReminderDraft.trim() === "" ? "" : staleReminderDraft;
+    const continuationReminder = continuationReminderDraft.trim() === "" ? "" : continuationReminderDraft;
+    const announcementReminder = announcementReminderDraft.trim() === "" ? "" : announcementReminderDraft;
     const action = repeatActionDraft === "stop" ? "stop" : "remind";
     const ops = [
       stepsText === "" ? { op: "unset", path: ["maxSilentSeconds"] } : { op: "set", path: ["maxSilentSeconds"], value: steps },
@@ -407,8 +434,12 @@ function RulesSection(props) {
       limitText === "" ? { op: "unset", path: ["repeatLimit"] } : { op: "set", path: ["repeatLimit"], value: limit },
       action === "remind" ? { op: "unset", path: ["repeatAction"] } : { op: "set", path: ["repeatAction"], value: action },
       loopReminder === "" ? { op: "unset", path: ["repeatReminder"] } : { op: "set", path: ["repeatReminder"], value: loopReminder },
-      staleText === "" ? { op: "unset", path: ["maxStaleTodoSteps"] } : { op: "set", path: ["maxStaleTodoSteps"], value: staleSteps },
-      staleReminder === "" ? { op: "unset", path: ["staleTodoReminder"] } : { op: "set", path: ["staleTodoReminder"], value: staleReminder }
+      continuationEnabledDraft ? { op: "unset", path: ["continuationGuard"] } : { op: "set", path: ["continuationGuard"], value: false },
+      continuationText === "" ? { op: "unset", path: ["maxContinuations"] } : { op: "set", path: ["maxContinuations"], value: continuationLimit },
+      continuationReminder === "" ? { op: "unset", path: ["continuationMessage"] } : { op: "set", path: ["continuationMessage"], value: continuationReminder },
+      announcementReminder === "" ? { op: "unset", path: ["announcementContinuationMessage"] } : { op: "set", path: ["announcementContinuationMessage"], value: announcementReminder },
+      { op: "unset", path: ["maxStaleTodoSteps"] },
+      { op: "unset", path: ["staleTodoReminder"] }
     ];
     setOptionsBusy(true);
     setConfigNote(null);
@@ -426,8 +457,10 @@ function RulesSection(props) {
         setRepeatLimitDraft(Number.isFinite(view.value.repeatLimit) && view.value.repeatLimit > 0 ? String(view.value.repeatLimit) : "");
         setRepeatActionDraft(view.value.repeatAction === "stop" ? "stop" : "remind");
         setLoopReminderDraft(typeof view.value.repeatReminder === "string" ? view.value.repeatReminder : "");
-        setStaleStepsDraft(Number.isFinite(view.value.maxStaleTodoSteps) && view.value.maxStaleTodoSteps > 0 ? String(view.value.maxStaleTodoSteps) : "");
-        setStaleReminderDraft(typeof view.value.staleTodoReminder === "string" ? view.value.staleTodoReminder : "");
+        setContinuationEnabledDraft(view.value.continuationGuard !== false);
+        setContinuationLimitDraft(Number.isFinite(view.value.maxContinuations) ? String(view.value.maxContinuations) : "");
+        setContinuationReminderDraft(typeof view.value.continuationMessage === "string" ? view.value.continuationMessage : "");
+        setAnnouncementReminderDraft(typeof view.value.announcementContinuationMessage === "string" ? view.value.announcementContinuationMessage : "");
       }
       setConfigNote({ tone: "ok", text: tr("guardSaved") });
     } catch (error) {
@@ -616,44 +649,83 @@ function RulesSection(props) {
       })
     ),
     h("p", { className: "dsh-agents-md-hint" }, tr("loopReminderHint")),
-    h("p", { className: "dsh-agents-md-group" }, tr("staleTitle")),
+    h("p", { className: "dsh-agents-md-group" }, tr("continuationTitle")),
     h(
       "label",
       { className: "dsh-agents-md-label" },
-      tr("staleStepsLabel"),
+      tr("continuationEnabledLabel"),
+      h(
+        "select",
+        {
+          className: "dsh-agents-md-field",
+          value: continuationEnabledDraft ? "on" : "off",
+          disabled: optionsBusy || configPhase !== "ready",
+          onChange: (event) => {
+            setContinuationEnabledDraft(event.target.value === "on");
+            setConfigNote(null);
+          }
+        },
+        h("option", { value: "on" }, "On"),
+        h("option", { value: "off" }, "Off")
+      )
+    ),
+    h("p", { className: "dsh-agents-md-hint" }, tr("continuationEnabledHint")),
+    h(
+      "label",
+      { className: "dsh-agents-md-label" },
+      tr("continuationLimitLabel"),
       h("input", {
         className: "dsh-agents-md-field",
         type: "number",
         min: "0",
         step: "1",
-        value: staleStepsDraft,
+        value: continuationLimitDraft,
         disabled: optionsBusy || configPhase !== "ready",
         onChange: (event) => {
-          setStaleStepsDraft(event.target.value);
+          setContinuationLimitDraft(event.target.value);
           setConfigNote(null);
         }
       })
     ),
-    h("p", { className: "dsh-agents-md-hint" }, tr("staleStepsHint")),
+    h("p", { className: "dsh-agents-md-hint" }, tr("continuationLimitHint")),
     h(
       "label",
       { className: "dsh-agents-md-label" },
-      tr("staleReminderLabel"),
+      tr("continuationReminderLabel"),
       h("textarea", {
-        ref: staleArea,
+        ref: continuationArea,
         className: "dsh-agents-md-field dsh-agents-md-field-area",
         rows: 3,
-        value: staleReminderDraft,
+        value: continuationReminderDraft,
         spellCheck: false,
         disabled: optionsBusy || configPhase !== "ready",
-        placeholder: DEFAULT_STALE_TODO_REMINDER,
+        placeholder: DEFAULT_CONTINUATION_MESSAGE,
         onChange: (event) => {
-          setStaleReminderDraft(event.target.value);
+          setContinuationReminderDraft(event.target.value);
           setConfigNote(null);
         }
       })
     ),
-    h("p", { className: "dsh-agents-md-hint" }, tr("staleReminderHint")),
+    h("p", { className: "dsh-agents-md-hint" }, tr("continuationReminderHint")),
+    h(
+      "label",
+      { className: "dsh-agents-md-label" },
+      tr("announcementReminderLabel"),
+      h("textarea", {
+        ref: announcementArea,
+        className: "dsh-agents-md-field dsh-agents-md-field-area",
+        rows: 3,
+        value: announcementReminderDraft,
+        spellCheck: false,
+        disabled: optionsBusy || configPhase !== "ready",
+        placeholder: DEFAULT_ANNOUNCEMENT_MESSAGE,
+        onChange: (event) => {
+          setAnnouncementReminderDraft(event.target.value);
+          setConfigNote(null);
+        }
+      })
+    ),
+    h("p", { className: "dsh-agents-md-hint" }, tr("announcementReminderHint")),
     configNote ? h("p", {
       className: configNote.tone === "ok" ? "dsh-agents-md-ok" : "dsh-agents-md-error",
       role: configNote.tone === "ok" ? "status" : "alert"

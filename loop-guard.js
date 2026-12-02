@@ -1,6 +1,7 @@
 /**
- * Pure helpers for the pre-step guards: the silent reminder, the repeated-action
- * loop guard, and the stale-todo guard.
+ * Pure helpers for the two consolidated guards: anti-head-down (silence and
+ * repeated identical actions, judged in `agent/pre-step`) and anti-fake-stop
+ * (a text-only turn end judged by `prematureStop()` at `agent/turn-stopping`).
  *
  * A "repeat step" is one assistant message whose ordered tool calls are
  * identical to the previous assistant message's calls: same tool names and the
@@ -211,6 +212,79 @@ export function openTodoCount(agent) {
   return { hasList: true, open: todos.filter((todo) => todo?.status !== 'completed').length }
 }
 
+/** Visible text of one assistant message, concatenated. */
+export function visibleText(message) {
+  const content = message?.content
+  if (!Array.isArray(content)) return ''
+  return content.filter((part) => part?.type === 'text').map((part) => String(part.text ?? '')).join('\n')
+}
+
+/** Tool calls made in the current turn (scan stops at the turn boundary). */
+export function turnToolCallCount(agent) {
+  const nodes = agent?.session?.surface?.nodes
+  if (!Array.isArray(nodes)) return 0
+  let count = 0
+  for (let index = nodes.length - 1; index >= 0; index -= 1) {
+    const event = agent.session.eventAt(nodes[index])
+    if (event === undefined) continue
+    if (event.type === 'assistant/message') {
+      count += messageSignatures(event.data?.message).length
+      continue
+    }
+    if (event.type === 'turn/start') break
+    if (event.type === 'user/message' && event.data?.source?.kind === 'user') break
+  }
+  return count
+}
+
+/** Newest visible assistant text in the current turn, or '' when none. */
+export function lastVisibleText(agent) {
+  const nodes = agent?.session?.surface?.nodes
+  if (!Array.isArray(nodes)) return ''
+  for (let index = nodes.length - 1; index >= 0; index -= 1) {
+    const event = agent.session.eventAt(nodes[index])
+    if (event === undefined) continue
+    if (event.type === 'assistant/message') {
+      const text = visibleText(event.data?.message)
+      if (text.trim() !== '') return text
+      continue
+    }
+    if (event.type === 'turn/start') break
+    if (event.type === 'user/message' && event.data?.source?.kind === 'user') break
+  }
+  return ''
+}
+
+const ACTION_PROMISE_PATTERNS = [
+  /接下来(?:我)?(?:要|会|来|先)/,
+  /我(?:先|来|现在|接下来|马上|这就)/,
+  /(?:现在|马上|这就)(?:开始|执行|处理|继续|查|改|做)/,
+  /正在(?:继续|执行|处理|推进)/,
+  /继续(?:执行|推进|处理|调用工具)/,
+  /让我(?:先|来)/,
+  /\bi(?:'ll| will)\b.*\b(?:start|check|run|fix|continue|do)\b/i,
+  /\blet me\b.*\b(?:start|check|run|fix|continue)\b/i,
+  /\bcontinuing\b|\bnext,? i\b/i,
+]
+
+/** Whether text announces imminent action instead of delivering a final answer. */
+export function promisesAction(text) {
+  if (typeof text !== 'string' || text.trim() === '') return false
+  return ACTION_PROMISE_PATTERNS.some((pattern) => pattern.test(text))
+}
+
+/**
+ * Evidence for a no-tool, announcement-only turn end: the model spoke as if
+ * work were about to happen, made zero tool calls in the whole turn, and then
+ * stopped. A plain final answer does not match the promise patterns.
+ */
+export function announcementOnlyStop(agent) {
+  return {
+    toolCalls: turnToolCallCount(agent),
+    text: lastVisibleText(agent),
+  }
+}
+
 /** Whether the newest assistant step in the current turn carried no tool call. */
 export function lastStepWasTextOnly(agent) {
   const nodes = agent?.session?.surface?.nodes
@@ -225,27 +299,21 @@ export function lastStepWasTextOnly(agent) {
   return false
 }
 
-export function staleTodoSteps(agent) {
-  const nodes = agent?.session?.surface?.nodes
-  if (!Array.isArray(nodes)) return { steps: 0, inProgress: 0, hasList: false }
-  let steps = 0
-  for (let index = nodes.length - 1; index >= 0; index -= 1) {
-    const event = agent.session.eventAt(nodes[index])
-    if (event === undefined) continue
-    if (event.type === 'assistant/message') {
-      const todos = todoWriteList(event.data?.message)
-      if (todos !== null) {
-        return {
-          steps,
-          inProgress: todos.filter((todo) => todo?.status === 'in_progress').length,
-          hasList: true,
-        }
-      }
-      steps += 1
-      continue
-    }
-    if (event.type === 'turn/start') break
-    if (event.type === 'user/message' && event.data?.source?.kind === 'user') break
-  }
-  return { steps, inProgress: 0, hasList: false }
+/**
+ * Decide whether a text-only turn end is a premature stop, in one auditable
+ * verdict. The todo list is only weak evidence — a stale list may mean the
+ * model did the work but never updated it — so an open list yields a
+ * `reconcile` verdict (the steering text asks for an accounting first), while
+ * the list-free case needs the stronger signal of a whole turn with zero tool
+ * calls that nevertheless announces imminent action.
+ * @param {object} agent live agent (session surface + eventAt)
+ * @returns {{ kind: 'none' } | { kind: 'reconcile', open: number } | { kind: 'announcement' }}
+ */
+export function prematureStop(agent) {
+  if (!lastStepWasTextOnly(agent)) return { kind: 'none' }
+  const { hasList, open } = openTodoCount(agent)
+  if (hasList) return open > 0 ? { kind: 'reconcile', open } : { kind: 'none' }
+  const { toolCalls, text } = announcementOnlyStop(agent)
+  if (toolCalls === 0 && promisesAction(text)) return { kind: 'announcement' }
+  return { kind: 'none' }
 }

@@ -180,7 +180,8 @@ test('the continuation guard steers a text-only turn end with open todo items', 
     mounted.turnStopping(agent)
     assert.equal(steered.length, 1, 'a premature text-only stop is steered back')
     assert.match(steered[0].content[0].text, /自动续行/)
-    assert.match(steered[0].content[0].text, /还有 2 项未完成/)
+    assert.match(steered[0].content[0].text, /还有 2 项未标完成/)
+    assert.match(steered[0].content[0].text, /先对账/, 'an open list earns reconciliation, not an unfinished verdict')
   } finally {
     mounted.dispose()
   }
@@ -298,85 +299,57 @@ function growingAgent(events) {
   }
 }
 
-const staleList = todoWrite([
-  { content: 'a', status: 'in_progress' },
-  { content: 'b', status: 'pending' },
-])
-
-test('the stale-todo guard reminds once the in-progress list has not moved for the limit', async () => {
-  const mounted = mount({ maxSilentSeconds: 0, repeatLimit: 0, maxStaleTodoSteps: 2, staleTodoReminder: '有 {inProgress} 项进行中，已 {count} 步没更新' })
+test('the head-down guard merges silence and repetition into one notice per step', async () => {
+  const mounted = mount({
+    maxSilentSeconds: 60,
+    silentReminder: '已静默 {count} 秒，说明进展并继续调用工具',
+    repeatLimit: 2,
+    repeatAction: 'remind',
+    repeatReminder: '已重复 {count} 步，说明阻塞并换做法',
+  })
   try {
-    const early = fakeAgent([turnStart, staleList, assistant([['read', '{"file_path":"a.md"}']])])
-    assert.equal((await mounted.preStep(early)).messages.length, 0, 'below the limit')
-
+    const now = Date.now()
     const agent = fakeAgent([
-      turnStart,
-      staleList,
-      assistant([['read', '{"file_path":"a.md"}']]),
-      assistant([['read', '{"file_path":"b.md"}']]),
+      at(turnStart, now - 5 * 60_000),
+      at(assistant([['read', '{"file_path":"a.md"}']]), now - 4 * 60_000),
+      at(assistant([['read', '{"file_path":"a.md"}']]), now - 4 * 60_000 + 1_000),
     ])
     const decision = await mounted.preStep(agent)
-    assert.equal(decision.messages.length, 1)
-    assert.match(decision.messages[0].content[0].text, /有 1 项进行中，已 2 步没更新/)
-
-    const same = await mounted.preStep(agent)
-    assert.equal(same.messages.length, 0, 'no repeat inside the same chunk')
+    assert.equal(decision.messages.length, 1, 'two symptoms still produce a single notice')
+    assert.match(decision.messages[0].content[0].text, /已静默 30[0-9] 秒/)
+    assert.match(decision.messages[0].content[0].text, /已重复 2 步/)
+    const again = await mounted.preStep(agent)
+    assert.equal(again.messages.length, 0, 'the merged notice is not repeated inside the same chunks')
   } finally {
     mounted.dispose()
   }
 })
 
-test('the stale-todo guard stays quiet for a finished list or an unwritten one', async () => {
-  const mounted = mount({ maxSilentSeconds: 0, repeatLimit: 0, maxStaleTodoSteps: 1 })
+test('the continuation guard steers an announcement-only turn with no tool calls', () => {
+  const mounted = mountContinuation({ maxSilentSeconds: 0, repeatLimit: 0 })
   try {
-    const finished = fakeAgent([
+    const { agent, steered } = steerAgent([
       turnStart,
-      todoWrite([{ content: 'a', status: 'completed' }]),
-      assistant([['read', '{"file_path":"a.md"}']]),
-      assistant([['read', '{"file_path":"b.md"}']]),
+      assistant([], ['接下来我先检查配置，然后继续执行。']),
     ])
-    assert.equal((await mounted.preStep(finished)).messages.length, 0)
+    mounted.turnStopping(agent)
+    assert.equal(steered.length, 1, 'announcing work without any tool call is steered back')
+    assert.match(steered[0].content[0].text, /没有调用任何工具/)
 
-    const unwritten = fakeAgent([
+    const answered = steerAgent([
       turnStart,
-      assistant([['read', '{"file_path":"a.md"}']]),
-      assistant([['read', '{"file_path":"b.md"}']]),
+      assistant([], ['结论是配置已经生效，不需要再改。']),
     ])
-    assert.equal((await mounted.preStep(unwritten)).messages.length, 0, 'short tasks may skip todos')
-  } finally {
-    mounted.dispose()
-  }
-})
+    mounted.turnStopping(answered.agent)
+    assert.equal(answered.steered.length, 0, 'a plain final answer without a promise is left alone')
 
-test('the stale-todo guard ignores a log-only todo/write event outside the surface', async () => {
-  const mounted = mount({ maxSilentSeconds: 0, repeatLimit: 0, maxStaleTodoSteps: 1 })
-  try {
-    const agent = fakeAgent([
+    const worked = steerAgent([
       turnStart,
-      { type: 'todo/write', data: { todos: [{ content: 'a', status: 'in_progress' }] } },
-      assistant([['read', '{"file_path":"a.md"}']]),
-      assistant([['read', '{"file_path":"b.md"}']]),
+      assistant([['read', '{"file_path":"a.md"}']], ['正在继续处理中']),
+      assistant([], ['接下来我会继续。']),
     ])
-    assert.equal((await mounted.preStep(agent)).messages.length, 0, 'the event never reaches the surface')
-  } finally {
-    mounted.dispose()
-  }
-})
-
-test('the stale-todo guard reminds again only after another full chunk', async () => {
-  const mounted = mount({ maxSilentSeconds: 0, repeatLimit: 0, maxStaleTodoSteps: 2 })
-  try {
-    const events = [turnStart, staleList, assistant([['read', '{"file_path":"a.md"}']]), assistant([['read', '{"file_path":"b.md"}']])]
-    const agent = growingAgent(events)
-    const first = await mounted.preStep(agent)
-    assert.equal(first.messages.length, 1, 'two steps since the last write')
-
-    const next = await mounted.preStep(agent)
-    assert.equal(next.messages.length, 0, 'the same chunk is not repeated')
-
-    events.push(assistant([['read', '{"file_path":"c.md"}']]), assistant([['read', '{"file_path":"d.md"}']]))
-    const second = await mounted.preStep(agent)
-    assert.equal(second.messages.length, 1, 'four steps is a second chunk')
+    mounted.turnStopping(worked.agent)
+    assert.equal(worked.steered.length, 0, 'a turn that did call tools is not announcement-only')
   } finally {
     mounted.dispose()
   }

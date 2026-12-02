@@ -15,35 +15,41 @@ window.__ModuleLoader__.load({
     const DEFAULT_REMINDER = '【自动提醒，不是用户消息，不要停下当前任务】你已经 {count} 秒没有输出可见进展。不要只发一句话就结束本轮：在同一条回复里先用一句话同步正在做什么，再在同一条回复里继续调用工具推进任务；只有任务已完成或遇到真实阻塞时才按正常方式收尾。'
     /** Mirrors DEFAULT_REPEAT_REMINDER on the host side, for the placeholder. */
     const DEFAULT_REPEAT_REMINDER = '你已经连续 {count} 步执行完全相同的操作。请停止重复：先说明当前阻塞和已完成的部分，再换一种做法；如果确实需要继续同一操作，请先向用户说明原因。'
-    /** Mirrors DEFAULT_STALE_TODO_REMINDER on the host side, for the placeholder. */
-    const DEFAULT_STALE_TODO_REMINDER = '任务列表里有 {inProgress} 项仍标着进行中，但已连续 {count} 步没有更新。请重写 todo 列表：把已完成的项标成 completed，只留下真正在做的一项，再继续。'
+    /** Mirrors DEFAULT_CONTINUATION_MESSAGE on the host side, for the placeholder. */
+    const DEFAULT_CONTINUATION_MESSAGE = '【自动续行】你刚以纯文字回复结束了本轮，但任务列表里还有 {open} 项未标完成。先对账再决定去留：已经做完的项就用 todo_write 标成 completed 并给出结果；还没做完的立刻继续调用工具推进；确实阻塞就说明阻塞点和需要用户提供的条件。'
+    /** Mirrors DEFAULT_ANNOUNCEMENT_CONTINUATION_MESSAGE on the host side, for the placeholder. */
+    const DEFAULT_ANNOUNCEMENT_MESSAGE = '【自动续行】本轮你只说了准备做什么，却没有调用任何工具。现在不要再复述计划：立刻调用工具执行刚才承诺的下一步；如果任务其实已经完成，就明确给出最终结果；如果遇到阻塞，就说明阻塞点和需要用户提供的条件。'
 
     const zh = {
       nav: '个性化规则',
       title: '个性化规则',
-      settingsIntro: '这里配置注入系统提示的规则正文与静默守卫。保存后下一次模型请求生效，不用重启；极简模式下整段不生效。',
+      settingsIntro: '这里配置注入系统提示的规则正文与两个守卫：防闷头、防假停。保存后下一次模型请求生效，不用重启；极简模式下整段不生效。',
       pathHint: '规则文件固定为 `$DSH_HOME/PERSONAL-SYSTEM-RULES.md`（本机为 `~/.dsh/PERSONAL-SYSTEM-RULES.md`）；如确需改路径，请在 profile 的 `cordis.patch.yml` 里配置 `file`。',
       effective: '当前生效文件',
       rulesTitle: '规则正文',
       guardTitle: '守卫',
-      silentTitle: '静默提醒',
+      silentTitle: '防闷头',
       guardStepsLabel: '多久没有可见输出就提醒（秒）',
-      guardStepsHint: '达到该时长时提醒一次，之后每再满同样时长提醒一次；0 表示关闭。默认 60 秒。',
-      guardReminderLabel: '提醒文案',
+      guardStepsHint: '长时间沉默与重复同一操作合并成一条提醒；达到该时长时提醒一次，之后每再满同样时长提醒一次；0 表示关闭沉默检测。默认 60 秒。',
+      guardReminderLabel: '沉默提醒文案',
       guardReminderHint: '可用 {count} 表示当前已静默的秒数；留空使用默认文案。',
-      loopTitle: '循环检测',
+      loopTitle: '防闷头 · 重复动作',
       loopLimitLabel: '同一操作的最大重复次数',
-      loopLimitHint: '连续这么多步执行完全相同的工具调用时触发；0 表示关闭，默认关闭。',
-      loopActionLabel: '触发后的动作',
-      loopActionRemind: '提醒模型（继续）',
+      loopLimitHint: '连续这么多步执行完全相同的工具调用时触发，与沉默提醒合并成一条；0 表示关闭，默认关闭。',
+      loopActionLabel: '重复触发后的动作',
+      loopActionRemind: '合并提醒（继续）',
       loopActionStop: '直接叫停本轮',
-      loopReminderLabel: '提醒文案',
+      loopReminderLabel: '重复提醒文案',
       loopReminderHint: '可用 {count} 表示已重复的步数；留空使用默认文案。',
-      staleTitle: '任务状态',
-      staleStepsLabel: '任务列表未更新的步数阈值',
-      staleStepsHint: '列表里还有「进行中」的项、且连续这么多步没有重写 todo 时提醒；0 表示关闭。默认 6。',
-      staleReminderLabel: '提醒文案',
-      staleReminderHint: '可用 {count} 表示未更新的步数、{inProgress} 表示进行中的项数；留空使用默认文案。',
+      continuationTitle: '防假停',
+      continuationEnabledLabel: '启用防假停',
+      continuationEnabledHint: '纯文字结束本轮但明显没收尾时，强制续行一步先对账。',
+      continuationLimitLabel: '同一轮最多续行次数',
+      continuationLimitHint: '0 表示关闭；默认 3 次，避免真卡死时无限续行。',
+      continuationReminderLabel: '有未标完成项时的续行文案',
+      continuationReminderHint: '可用 {open} 表示未标完成的项数；留空使用默认文案。',
+      announcementReminderLabel: '只说不做时的续行文案',
+      announcementReminderHint: '整轮没有工具调用、只宣布要做时使用；留空使用默认文案。',
       invalidLimit: '重复次数必须是不小于 0 的整数。',
       saveGuard: '保存守卫',
       savingGuard: '保存中',
@@ -74,29 +80,33 @@ window.__ModuleLoader__.load({
     const en = {
       nav: 'Personalized rules',
       title: 'Personalized rules',
-      settingsIntro: 'Configure the rules body injected into the system prompt and the silent-step guard. A save applies on the next model request; no restart. The section is inactive in the minimal preset.',
+      settingsIntro: 'Configure the rules body injected into the system prompt and the two guards: anti-head-down and anti-fake-stop. A save applies on the next model request; no restart. The section is inactive in the minimal preset.',
       pathHint: 'The rules file is fixed at `$DSH_HOME/PERSONAL-SYSTEM-RULES.md` (`~/.dsh/PERSONAL-SYSTEM-RULES.md` here). To change the path, set `file` in the profile `cordis.patch.yml`.',
       effective: 'Effective file',
       rulesTitle: 'Rules body',
       guardTitle: 'Guards',
-      silentTitle: 'Silent reminder',
+      silentTitle: 'Anti-head-down',
       guardStepsLabel: 'Seconds without visible output before reminding',
-      guardStepsHint: 'Reminds once when reached, then once per further interval; 0 disables it. Default 60 seconds.',
-      guardReminderLabel: 'Reminder text',
+      guardStepsHint: 'Silence and repeated actions merge into one notice; reminds once when reached, then once per further interval; 0 disables silence detection. Default 60 seconds.',
+      guardReminderLabel: 'Silence notice text',
       guardReminderHint: 'Use {count} for the seconds of silence; leave blank for the default.',
-      loopTitle: 'Loop detection',
+      loopTitle: 'Anti-head-down · repeated action',
       loopLimitLabel: 'Maximum repeats of the same action',
-      loopLimitHint: 'Triggers after this many consecutive identical tool-call steps; 0 disables it (default).',
-      loopActionLabel: 'Action when triggered',
-      loopActionRemind: 'Remind the model (continue)',
+      loopLimitHint: 'Triggers after this many consecutive identical tool-call steps and merges with the silence notice; 0 disables it (default).',
+      loopActionLabel: 'Action when repetition triggers',
+      loopActionRemind: 'Merged notice (continue)',
       loopActionStop: 'Stop this turn',
-      loopReminderLabel: 'Reminder text',
-      loopReminderHint: 'Use {count} for the repeated step count; leave blank for the default.',
-      staleTitle: 'Task status',
-      staleStepsLabel: 'Steps without a todo update',
-      staleStepsHint: 'Triggers while the list still has items in progress and it has not been rewritten for this many steps; 0 disables it. Default 6.',
-      staleReminderLabel: 'Reminder text',
-      staleReminderHint: 'Use {count} for the stale step count and {inProgress} for the in-progress items; leave blank for the default.',
+      loopReminderLabel: 'Repeat notice text',
+      loopReminderHint: 'Use {count} for repeated steps; leave blank for the default.',
+      continuationTitle: 'Anti-fake-stop',
+      continuationEnabledLabel: 'Enable anti-fake-stop',
+      continuationEnabledHint: 'Steer one reconciliation step when a text-only ending is clearly unfinished.',
+      continuationLimitLabel: 'Max continuations per turn',
+      continuationLimitHint: '0 disables it; default 3, so a genuinely stuck model is not steered forever.',
+      continuationReminderLabel: 'Continuation text for unmarked items',
+      continuationReminderHint: 'Use {open} for items not marked completed; leave blank for the default.',
+      announcementReminderLabel: 'Continuation text for announcement-only turns',
+      announcementReminderHint: 'Used when a turn calls no tool and only announces work; leave blank for the default.',
       invalidLimit: 'The repeat limit must be an integer of 0 or more.',
       saveGuard: 'Save guards',
       savingGuard: 'Saving',
@@ -225,7 +235,8 @@ window.__ModuleLoader__.load({
       const area = useRef(null)
       const reminderArea = useRef(null)
       const loopArea = useRef(null)
-      const staleArea = useRef(null)
+      const continuationArea = useRef(null)
+      const announcementArea = useRef(null)
       const request = useRef(0)
 
       // Settings config state: rules body stays on the file service; the guard
@@ -240,8 +251,10 @@ window.__ModuleLoader__.load({
       const [repeatLimitDraft, setRepeatLimitDraft] = useState('')
       const [repeatActionDraft, setRepeatActionDraft] = useState('remind')
       const [loopReminderDraft, setLoopReminderDraft] = useState('')
-      const [staleStepsDraft, setStaleStepsDraft] = useState('')
-      const [staleReminderDraft, setStaleReminderDraft] = useState('')
+      const [continuationEnabledDraft, setContinuationEnabledDraft] = useState(true)
+      const [continuationLimitDraft, setContinuationLimitDraft] = useState('')
+      const [continuationReminderDraft, setContinuationReminderDraft] = useState('')
+      const [announcementReminderDraft, setAnnouncementReminderDraft] = useState('')
 
       function applyLoaded(value) {
         setPath(value.path || '')
@@ -316,8 +329,10 @@ window.__ModuleLoader__.load({
           setRepeatLimitDraft(Number.isFinite(value.repeatLimit) && value.repeatLimit > 0 ? String(value.repeatLimit) : '')
           setRepeatActionDraft(value.repeatAction === 'stop' ? 'stop' : 'remind')
           setLoopReminderDraft(typeof value.repeatReminder === 'string' ? value.repeatReminder : '')
-          setStaleStepsDraft(Number.isFinite(value.maxStaleTodoSteps) && value.maxStaleTodoSteps > 0 ? String(value.maxStaleTodoSteps) : '')
-          setStaleReminderDraft(typeof value.staleTodoReminder === 'string' ? value.staleTodoReminder : '')
+          setContinuationEnabledDraft(value.continuationGuard !== false)
+          setContinuationLimitDraft(Number.isFinite(value.maxContinuations) ? String(value.maxContinuations) : '')
+          setContinuationReminderDraft(typeof value.continuationMessage === 'string' ? value.continuationMessage : '')
+          setAnnouncementReminderDraft(typeof value.announcementContinuationMessage === 'string' ? value.announcementContinuationMessage : '')
           setRevision(Number.isFinite(row.revision) ? row.revision : 0)
           setConfigPhase('ready')
         } catch (error) {
@@ -352,6 +367,20 @@ window.__ModuleLoader__.load({
         element.style.height = 'auto'
         element.style.height = Math.min(element.scrollHeight, 240) + 'px'
       }, [loopReminderDraft, configPhase])
+
+      useEffect(() => {
+        const element = continuationArea.current
+        if (!element) return
+        element.style.height = 'auto'
+        element.style.height = Math.min(element.scrollHeight, 240) + 'px'
+      }, [continuationReminderDraft, configPhase])
+
+      useEffect(() => {
+        const element = announcementArea.current
+        if (!element) return
+        element.style.height = 'auto'
+        element.style.height = Math.min(element.scrollHeight, 240) + 'px'
+      }, [announcementReminderDraft, configPhase])
 
       async function save() {
         const ticket = ++request.current
@@ -426,16 +455,17 @@ window.__ModuleLoader__.load({
         }
         const reminder = reminderDraft.trim() === '' ? '' : reminderDraft
         const loopReminder = loopReminderDraft.trim() === '' ? '' : loopReminderDraft
-        const staleText = staleStepsDraft.trim()
-        let staleSteps = 0
-        if (staleText !== '') {
-          staleSteps = Number(staleText)
-          if (!Number.isInteger(staleSteps) || staleSteps < 0) {
-            setConfigNote({ tone: 'error', text: tr('invalidSteps') })
+        const continuationText = continuationLimitDraft.trim()
+        let continuationLimit = 3
+        if (continuationText !== '') {
+          continuationLimit = Number(continuationText)
+          if (!Number.isInteger(continuationLimit) || continuationLimit < 0) {
+            setConfigNote({ tone: 'error', text: tr('invalidLimit') })
             return
           }
         }
-        const staleReminder = staleReminderDraft.trim() === '' ? '' : staleReminderDraft
+        const continuationReminder = continuationReminderDraft.trim() === '' ? '' : continuationReminderDraft
+        const announcementReminder = announcementReminderDraft.trim() === '' ? '' : announcementReminderDraft
         const action = repeatActionDraft === 'stop' ? 'stop' : 'remind'
         const ops = [
           stepsText === '' ? { op: 'unset', path: ['maxSilentSeconds'] } : { op: 'set', path: ['maxSilentSeconds'], value: steps },
@@ -443,8 +473,12 @@ window.__ModuleLoader__.load({
           limitText === '' ? { op: 'unset', path: ['repeatLimit'] } : { op: 'set', path: ['repeatLimit'], value: limit },
           action === 'remind' ? { op: 'unset', path: ['repeatAction'] } : { op: 'set', path: ['repeatAction'], value: action },
           loopReminder === '' ? { op: 'unset', path: ['repeatReminder'] } : { op: 'set', path: ['repeatReminder'], value: loopReminder },
-          staleText === '' ? { op: 'unset', path: ['maxStaleTodoSteps'] } : { op: 'set', path: ['maxStaleTodoSteps'], value: staleSteps },
-          staleReminder === '' ? { op: 'unset', path: ['staleTodoReminder'] } : { op: 'set', path: ['staleTodoReminder'], value: staleReminder },
+          continuationEnabledDraft ? { op: 'unset', path: ['continuationGuard'] } : { op: 'set', path: ['continuationGuard'], value: false },
+          continuationText === '' ? { op: 'unset', path: ['maxContinuations'] } : { op: 'set', path: ['maxContinuations'], value: continuationLimit },
+          continuationReminder === '' ? { op: 'unset', path: ['continuationMessage'] } : { op: 'set', path: ['continuationMessage'], value: continuationReminder },
+          announcementReminder === '' ? { op: 'unset', path: ['announcementContinuationMessage'] } : { op: 'set', path: ['announcementContinuationMessage'], value: announcementReminder },
+          { op: 'unset', path: ['maxStaleTodoSteps'] },
+          { op: 'unset', path: ['staleTodoReminder'] },
         ]
         setOptionsBusy(true)
         setConfigNote(null)
@@ -462,8 +496,10 @@ window.__ModuleLoader__.load({
             setRepeatLimitDraft(Number.isFinite(view.value.repeatLimit) && view.value.repeatLimit > 0 ? String(view.value.repeatLimit) : '')
             setRepeatActionDraft(view.value.repeatAction === 'stop' ? 'stop' : 'remind')
             setLoopReminderDraft(typeof view.value.repeatReminder === 'string' ? view.value.repeatReminder : '')
-            setStaleStepsDraft(Number.isFinite(view.value.maxStaleTodoSteps) && view.value.maxStaleTodoSteps > 0 ? String(view.value.maxStaleTodoSteps) : '')
-            setStaleReminderDraft(typeof view.value.staleTodoReminder === 'string' ? view.value.staleTodoReminder : '')
+            setContinuationEnabledDraft(view.value.continuationGuard !== false)
+            setContinuationLimitDraft(Number.isFinite(view.value.maxContinuations) ? String(view.value.maxContinuations) : '')
+            setContinuationReminderDraft(typeof view.value.continuationMessage === 'string' ? view.value.continuationMessage : '')
+            setAnnouncementReminderDraft(typeof view.value.announcementContinuationMessage === 'string' ? view.value.announcementContinuationMessage : '')
           }
           setConfigNote({ tone: 'ok', text: tr('guardSaved') })
         } catch (error) {
@@ -605,32 +641,56 @@ window.__ModuleLoader__.load({
             onChange: (event) => { setLoopReminderDraft(event.target.value); setConfigNote(null) },
           })),
         h('p', { className: 'dsh-agents-md-hint' }, tr('loopReminderHint')),
-        h('p', { className: 'dsh-agents-md-group' }, tr('staleTitle')),
+        h('p', { className: 'dsh-agents-md-group' }, tr('continuationTitle')),
         h('label', { className: 'dsh-agents-md-label' },
-          tr('staleStepsLabel'),
+          tr('continuationEnabledLabel'),
+          h('select', {
+            className: 'dsh-agents-md-field',
+            value: continuationEnabledDraft ? 'on' : 'off',
+            disabled: optionsBusy || configPhase !== 'ready',
+            onChange: (event) => { setContinuationEnabledDraft(event.target.value === 'on'); setConfigNote(null) },
+          },
+          h('option', { value: 'on' }, 'On'),
+          h('option', { value: 'off' }, 'Off'))),
+        h('p', { className: 'dsh-agents-md-hint' }, tr('continuationEnabledHint')),
+        h('label', { className: 'dsh-agents-md-label' },
+          tr('continuationLimitLabel'),
           h('input', {
             className: 'dsh-agents-md-field',
             type: 'number',
             min: '0',
             step: '1',
-            value: staleStepsDraft,
+            value: continuationLimitDraft,
             disabled: optionsBusy || configPhase !== 'ready',
-            onChange: (event) => { setStaleStepsDraft(event.target.value); setConfigNote(null) },
+            onChange: (event) => { setContinuationLimitDraft(event.target.value); setConfigNote(null) },
           })),
-        h('p', { className: 'dsh-agents-md-hint' }, tr('staleStepsHint')),
+        h('p', { className: 'dsh-agents-md-hint' }, tr('continuationLimitHint')),
         h('label', { className: 'dsh-agents-md-label' },
-          tr('staleReminderLabel'),
+          tr('continuationReminderLabel'),
           h('textarea', {
-            ref: staleArea,
+            ref: continuationArea,
             className: 'dsh-agents-md-field dsh-agents-md-field-area',
             rows: 3,
-            value: staleReminderDraft,
+            value: continuationReminderDraft,
             spellCheck: false,
             disabled: optionsBusy || configPhase !== 'ready',
-            placeholder: DEFAULT_STALE_TODO_REMINDER,
-            onChange: (event) => { setStaleReminderDraft(event.target.value); setConfigNote(null) },
+            placeholder: DEFAULT_CONTINUATION_MESSAGE,
+            onChange: (event) => { setContinuationReminderDraft(event.target.value); setConfigNote(null) },
           })),
-        h('p', { className: 'dsh-agents-md-hint' }, tr('staleReminderHint')),
+        h('p', { className: 'dsh-agents-md-hint' }, tr('continuationReminderHint')),
+        h('label', { className: 'dsh-agents-md-label' },
+          tr('announcementReminderLabel'),
+          h('textarea', {
+            ref: announcementArea,
+            className: 'dsh-agents-md-field dsh-agents-md-field-area',
+            rows: 3,
+            value: announcementReminderDraft,
+            spellCheck: false,
+            disabled: optionsBusy || configPhase !== 'ready',
+            placeholder: DEFAULT_ANNOUNCEMENT_MESSAGE,
+            onChange: (event) => { setAnnouncementReminderDraft(event.target.value); setConfigNote(null) },
+          })),
+        h('p', { className: 'dsh-agents-md-hint' }, tr('announcementReminderHint')),
         configNote ? h('p', {
           className: configNote.tone === 'ok' ? 'dsh-agents-md-ok' : 'dsh-agents-md-error',
           role: configNote.tone === 'ok' ? 'status' : 'alert',

@@ -4,7 +4,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { MAX_BYTES, readAgentsFile, writeAgentsFile } from './file.js'
-import { countRepeatSteps, lastStepWasTextOnly, openTodoCount, silentMs, staleTodoSteps } from './loop-guard.js'
+import { countRepeatSteps, prematureStop, silentMs } from './loop-guard.js'
 
 /** Cordis plugin name. */
 export const name = 'system-agents-md'
@@ -15,7 +15,6 @@ export const inject = ['systemPrompt']
 const SECTION_NAME = 'user:agents-md'
 const DEFAULT_ORDER = 10150
 const DEFAULT_MAX_SILENT_SECONDS = 60
-const DEFAULT_MAX_STALE_TODO_STEPS = 6
 const DEFAULT_RULES_FILE = 'PERSONAL-SYSTEM-RULES.md'
 const DEFAULT_HEADER = [
   '# 用户全局系统层规则',
@@ -37,11 +36,11 @@ const DEFAULT_SILENT_REMINDER = '【自动提醒，不是用户消息，不要�
 /** Default reminder used when the same tool call repeats beyond the limit. */
 const DEFAULT_REPEAT_REMINDER = '你已经连续 {count} 步执行完全相同的操作。请停止重复：先说明当前阻塞和已完成的部分，再换一种做法；如果确实需要继续同一操作，请先向用户说明原因。'
 
-/** Default reminder used when the task list stops moving while items stay in progress. */
-const DEFAULT_STALE_TODO_REMINDER = '任务列表里有 {inProgress} 项仍标着进行中，但已连续 {count} 步没有更新。请重写 todo 列表：把已完成的项标成 completed，只留下真正在做的一项，再继续。'
-
 /** Default steering text used when a text-only turn end leaves todo items open. */
-const DEFAULT_CONTINUATION_MESSAGE = '【自动续行】你刚以纯文字回复结束了本轮，但任务列表里还有 {open} 项未完成。不要停下：立刻继续调用工具推进未完成项；确实遇到阻塞就说明阻塞点和需要用户提供的条件。'
+const DEFAULT_CONTINUATION_MESSAGE = '【自动续行】你刚以纯文字回复结束了本轮，但任务列表里还有 {open} 项未标完成。先对账再决定去留：已经做完的项就用 todo_write 标成 completed 并给出结果；还没做完的立刻继续调用工具推进；确实阻塞就说明阻塞点和需要用户提供的条件。'
+
+/** Default steering text used when a turn only announces work but calls no tool. */
+const DEFAULT_ANNOUNCEMENT_CONTINUATION_MESSAGE = '【自动续行】本轮你只说了准备做什么，却没有调用任何工具。现在不要再复述计划：立刻调用工具执行刚才承诺的下一步；如果任务其实已经完成，就明确给出最终结果；如果遇到阻塞，就说明阻塞点和需要用户提供的条件。'
 
 /** Wire namespace for the detail-page editor and the settings dialog. */
 export const FILE_SERVICE = 'systemAgentsMd'
@@ -86,10 +85,9 @@ async function loadConfigSchema() {
     repeatLimit: z.number().min(0).default(0).volatile(),
     repeatAction: z.union([z.const('remind'), z.const('stop')]).default('remind').volatile(),
     repeatReminder: z.string().default('').volatile(),
-    maxStaleTodoSteps: z.number().min(0).default(DEFAULT_MAX_STALE_TODO_STEPS).volatile(),
-    staleTodoReminder: z.string().default('').volatile(),
     continuationGuard: z.boolean().default(true).volatile(),
     continuationMessage: z.string().default('').volatile(),
+    announcementContinuationMessage: z.string().default('').volatile(),
     maxContinuations: z.number().min(0).default(3).volatile(),
   })
 }
@@ -159,13 +157,11 @@ function resolveSettings(config = {}) {
   const repeatAction = unwrapVolatile(config.repeatAction) === 'stop' ? 'stop' : 'remind'
   const repeatReminderValue = unwrapVolatile(config.repeatReminder)
   const repeatTemplate = typeof repeatReminderValue === 'string' && repeatReminderValue.trim() ? repeatReminderValue : DEFAULT_REPEAT_REMINDER
-  const staleStepsValue = Number(unwrapVolatile(config.maxStaleTodoSteps))
-  const maxStaleTodoSteps = Number.isFinite(staleStepsValue) ? Math.max(0, Math.floor(staleStepsValue)) : DEFAULT_MAX_STALE_TODO_STEPS
-  const staleReminderValue = unwrapVolatile(config.staleTodoReminder)
-  const staleTemplate = typeof staleReminderValue === 'string' && staleReminderValue.trim() ? staleReminderValue : DEFAULT_STALE_TODO_REMINDER
   const continuationGuard = unwrapVolatile(config.continuationGuard) !== false
   const continuationValue = unwrapVolatile(config.continuationMessage)
   const continuationTemplate = typeof continuationValue === 'string' && continuationValue.trim() ? continuationValue : DEFAULT_CONTINUATION_MESSAGE
+  const announcementValue = unwrapVolatile(config.announcementContinuationMessage)
+  const announcementTemplate = typeof announcementValue === 'string' && announcementValue.trim() ? announcementValue : DEFAULT_ANNOUNCEMENT_CONTINUATION_MESSAGE
   const continuationsValue = Number(unwrapVolatile(config.maxContinuations))
   const maxContinuations = Number.isFinite(continuationsValue) ? Math.max(0, Math.floor(continuationsValue)) : 3
   return {
@@ -177,10 +173,9 @@ function resolveSettings(config = {}) {
     repeatLimit,
     repeatAction,
     repeatTemplate,
-    maxStaleTodoSteps,
-    staleTemplate,
     continuationGuard,
     continuationTemplate,
+    announcementTemplate,
     maxContinuations,
   }
 }
@@ -362,107 +357,102 @@ export function apply(ctx, config = {}) {
     }
   }, 'system-agents-md.section')
 
-  // One pre-step hook drives three guards:
-  // - silent guard: elapsed time since the last readable assistant text;
-  // - loop guard: consecutive identical tool-call steps (remind, or stop the
-  //   turn the way the user's own stop does, keeping queued input);
-  // - stale-todo guard: a task list left with `in_progress` items that the
-  //   model has not rewritten for several steps. The list is read from the
-  //   model's `todo_write` tool call: the `todo/write` session event the tool
-  //   appends is log-only and never reaches the surface the guards scan.
+  // Two guards remain after consolidation:
+  // 1. Anti-head-down (this pre-step hook): the user must be able to tell what
+  //    the model is doing. Two symptoms share that purpose — long silence with
+  //    no readable text, and the same tool call repeated identically — so they
+  //    share one state, one cooldown, and at most one merged notice per step.
+  //    The repeat symptom can escalate to `stop` (cancel the turn like the
+  //    user's own stop, keeping queued input) instead of a notice.
+  // 2. Anti-fake-stop (`agent/turn-stopping` below): a text-only turn end is
+  //    intercepted and steered back for an accounting instead of closing.
   // Settings edits are volatile, so `current` is read on every step. A guard
   // disabled with 0 resets its own per-agent state.
-  const silentRemindedAt = new WeakMap()
-  const repeatState = new WeakMap()
-  const staleRemindedAt = new WeakMap()
+  const headDown = new WeakMap()
   ctx.effect(() => ctx.on('agent/pre-step', async (payload, next) => {
     const decision = await next()
     if (decision.kind === 'reject') return decision
     const agent = payload.agent
     if (agent === undefined) return decision
-    const additions = Array.isArray(decision.messages) ? [...decision.messages] : []
 
-    // Silent guard: wall-clock time since the last readable assistant text, so
+    // Symptom 1: wall-clock silence since the last readable assistant text, so
     // one long tool step cannot hide ten minutes of silence behind a single
     // step, and quick steps do not nag before the user has waited a while.
-    // One reminder per `maxSilentSeconds` of further silence.
+    let silentSeconds = 0
     const silentLimitMs = current.maxSilentSeconds * 1000
-    if (silentLimitMs <= 0) {
-      silentRemindedAt.delete(agent)
-    } else {
+    if (silentLimitMs > 0) {
       const silentFor = silentMs(agent)
-      if (silentFor < silentLimitMs) {
-        silentRemindedAt.delete(agent)
-      } else if (silentFor >= (silentRemindedAt.get(agent) ?? 0) + silentLimitMs) {
-        silentRemindedAt.set(agent, silentFor)
-        const seconds = Math.round(silentFor / 1000)
-        additions.push(createUserMessage({
-          content: [{ type: 'text', text: current.silentTemplate.replaceAll('{count}', String(seconds)) }],
-          source: { kind: 'system-agents-md', form: 'notice', summary: seconds + ' seconds without visible text' },
-        }))
-      }
+      if (silentFor >= silentLimitMs) silentSeconds = Math.round(silentFor / 1000)
     }
 
-    const repeatLimit = current.repeatLimit
-    if (repeatLimit <= 0) {
-      repeatState.delete(agent)
-    } else {
+    // Symptom 2: consecutive identical tool-call steps.
+    let repeatStreak = 0
+    let repeatSignature = ''
+    if (current.repeatLimit > 0) {
       const found = countRepeatSteps(agent)
-      const previous = repeatState.get(agent)
-      if (found.streak < repeatLimit) {
-        repeatState.delete(agent)
-      } else if (!(previous !== undefined && previous.signature === found.signature && found.streak < previous.streak + repeatLimit)) {
-        repeatState.set(agent, { signature: found.signature, streak: found.streak })
-        if (current.repeatAction === 'stop') {
-          console.log('[system-agents-md] loop guard stopped a repeated action after ' + found.streak + ' steps')
-          try {
-            agent.cancel({ kind: 'user' }, { keepInbox: true })
-          } catch (error) {
-            console.log('[system-agents-md] loop guard could not cancel the turn: ' + (error?.message ?? error))
-          }
-          return decision
+      if (found.streak >= current.repeatLimit) {
+        repeatStreak = found.streak
+        repeatSignature = found.signature
+      }
+    }
+
+    const state = headDown.get(agent) ?? { silentAt: 0, repeatSignature: '', repeatAt: 0 }
+    if (silentSeconds === 0 && repeatStreak === 0) {
+      headDown.delete(agent)
+      return decision
+    }
+
+    // The repeat symptom escalates to a hard stop: it wins over the merged
+    // notice, because steering a looping model to "say what you are doing"
+    // would only feed the loop.
+    if (repeatStreak > 0 && current.repeatAction === 'stop') {
+      if (!(state.repeatSignature === repeatSignature && repeatStreak < state.repeatAt + current.repeatLimit)) {
+        headDown.set(agent, { ...state, repeatSignature, repeatAt: repeatStreak })
+        console.log('[system-agents-md] head-down guard stopped a repeated action after ' + repeatStreak + ' steps')
+        try {
+          agent.cancel({ kind: 'user' }, { keepInbox: true })
+        } catch (error) {
+          console.log('[system-agents-md] head-down guard could not cancel the turn: ' + (error?.message ?? error))
         }
-        additions.push(createUserMessage({
-          content: [{ type: 'text', text: current.repeatTemplate.replaceAll('{count}', String(found.streak)) }],
-          source: { kind: 'system-agents-md', form: 'notice', summary: found.streak + ' repeated identical tool calls' },
-        }))
       }
+      return decision
     }
 
-    const staleLimit = current.maxStaleTodoSteps
-    if (staleLimit <= 0) {
-      staleRemindedAt.delete(agent)
-    } else {
-      const stale = staleTodoSteps(agent)
-      if (!stale.hasList || stale.inProgress === 0 || stale.steps < staleLimit) {
-        staleRemindedAt.delete(agent)
-      } else if (stale.steps >= (staleRemindedAt.get(agent) ?? 0) + staleLimit) {
-        // One reminder per staleLimit further steps: the counter cannot drop
-        // until the model rewrites the list, so a plain `> last` would nag on
-        // every following step.
-        staleRemindedAt.set(agent, stale.steps)
-        additions.push(createUserMessage({
-          content: [{
-            type: 'text',
-            text: current.staleTemplate
-              .replaceAll('{count}', String(stale.steps))
-              .replaceAll('{inProgress}', String(stale.inProgress)),
-          }],
-          source: { kind: 'system-agents-md', form: 'notice', summary: stale.steps + ' steps since the last todo update' },
-        }))
-      }
-    }
+    const silentDue = silentSeconds > 0 && silentSeconds >= state.silentAt + current.maxSilentSeconds
+    const repeatDue = repeatStreak > 0 && !(state.repeatSignature === repeatSignature && repeatStreak < state.repeatAt + current.repeatLimit)
+    if (!silentDue && !repeatDue) return decision
+    headDown.set(agent, {
+      silentAt: silentDue ? silentSeconds : state.silentAt,
+      repeatSignature: repeatDue ? repeatSignature : state.repeatSignature,
+      repeatAt: repeatDue ? repeatStreak : state.repeatAt,
+    })
 
-    return additions.length === 0 ? decision : { ...decision, messages: additions }
+    // One merged notice per step, however many symptoms fired: the model is
+    // told once what is wrong and what to surface, not once per detector.
+    const parts = []
+    if (silentDue) parts.push(current.silentTemplate.replaceAll('{count}', String(silentSeconds)))
+    if (repeatDue) parts.push(current.repeatTemplate.replaceAll('{count}', String(repeatStreak)))
+    const additions = Array.isArray(decision.messages) ? [...decision.messages] : []
+    additions.push(createUserMessage({
+      content: [{ type: 'text', text: parts.join('\n') }],
+      source: {
+        kind: 'system-agents-md',
+        form: 'notice',
+        summary: [silentDue ? silentSeconds + 's without visible text' : '', repeatDue ? repeatStreak + ' repeated identical tool calls' : ''].filter(Boolean).join('; '),
+      },
+    }))
+    return { ...decision, messages: additions }
   }), 'system-agents-md.guards')
 
-  // Continuation guard: the mechanism-level counterpart of the silent
-  // reminder. The host emits `agent/turn-stopping` when the model ends a turn
-  // with a text-only reply (no tool calls); a listener that calls
+  // Anti-fake-stop guard: the host emits `agent/turn-stopping` when the model
+  // ends a turn with a text-only reply (no tool calls); calling
   // `agent.steer()` there makes the loop re-read its inbox and run another
-  // step instead of closing the turn. Steer only on evidence of a premature
-  // stop: the turn's newest todo list still has unfinished items. A finished
-  // list, no list, or an exhausted per-turn budget lets the turn close.
+  // step instead of closing the turn. The verdict comes from
+  // `prematureStop()`: an open todo list only earns a reconcile steer (the
+  // model may have done the work without updating the list), while a list-free
+  // turn needs the stronger signal of zero tool calls plus text that announces
+  // imminent action. Either way the budget is per turn, so a genuinely stuck
+  // model is not steered forever.
   const continuations = new WeakMap()
   ctx.effect(() => ctx.on('agent/turn-stopping', (payload) => {
     const agent = payload?.agent
@@ -471,9 +461,8 @@ export function apply(ctx, config = {}) {
       continuations.delete(agent)
       return
     }
-    if (!lastStepWasTextOnly(agent)) return
-    const { hasList, open } = openTodoCount(agent)
-    if (!hasList || open === 0) {
+    const verdict = prematureStop(agent)
+    if (verdict.kind === 'none') {
       continuations.delete(agent)
       return
     }
@@ -481,9 +470,18 @@ export function apply(ctx, config = {}) {
     const used = state !== undefined && state.turn === payload.turn ? state.count : 0
     if (used >= current.maxContinuations) return
     continuations.set(agent, { turn: payload.turn, count: used + 1 })
+    const text = verdict.kind === 'reconcile'
+      ? current.continuationTemplate.replaceAll('{open}', String(verdict.open))
+      : current.announcementTemplate
     agent.steer(createUserMessage({
-      content: [{ type: 'text', text: current.continuationTemplate.replaceAll('{open}', String(open)) }],
-      source: { kind: 'system-agents-md', form: 'notice', summary: 'continuation: ' + open + ' todo items still open' },
+      content: [{ type: 'text', text }],
+      source: {
+        kind: 'system-agents-md',
+        form: 'notice',
+        summary: verdict.kind === 'reconcile'
+          ? 'continuation: ' + verdict.open + ' todo items not marked completed'
+          : 'continuation: announcement-only turn with no tool call',
+      },
     }))
   }), 'system-agents-md.continuation')
 

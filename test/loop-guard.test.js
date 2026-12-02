@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { countRepeatSteps, messageSignatures, recentToolSteps, repeatStreak, silentMs, stableArguments, staleTodoSteps } from '../loop-guard.js'
+import { countRepeatSteps, messageSignatures, openTodoCount, prematureStop, promisesAction, recentToolSteps, repeatStreak, silentMs, stableArguments } from '../loop-guard.js'
 
 function fakeAgent(events) {
   return {
@@ -91,52 +91,7 @@ function todoWrite(todos) {
   return assistant(['todo_write', JSON.stringify({ todos })])
 }
 
-test('staleTodoSteps reports the steps since the newest list and its in-progress count', () => {
-  const agent = fakeAgent([
-    turnStart,
-    todoWrite([{ content: 'a', status: 'in_progress' }, { content: 'b', status: 'pending' }]),
-    assistant(['read', '{"file_path":"a.md"}']),
-    assistant(['read', '{"file_path":"b.md"}']),
-    assistant(['read', '{"file_path":"c.md"}']),
-  ])
-  assert.deepEqual(staleTodoSteps(agent), { steps: 3, inProgress: 1, hasList: true })
-})
-
-test('staleTodoSteps reports no list when the turn wrote none', () => {
-  const agent = fakeAgent([turnStart, assistant(['read', '{"file_path":"a.md"}']), assistant(['read', '{"file_path":"b.md"}'])])
-  const found = staleTodoSteps(agent)
-  assert.equal(found.hasList, false)
-  assert.equal(found.inProgress, 0)
-  assert.equal(found.steps, 2)
-})
-
-test('staleTodoSteps counts nothing in progress once every item is completed', () => {
-  const agent = fakeAgent([turnStart, todoWrite([{ content: 'a', status: 'completed' }]), assistant(['read', '{"file_path":"a.md"}'])])
-  assert.deepEqual(staleTodoSteps(agent), { steps: 1, inProgress: 0, hasList: true })
-})
-
-test('staleTodoSteps stops at the turn boundary and ignores an older turn list', () => {
-  const agent = fakeAgent([
-    turnStart,
-    todoWrite([{ content: 'old', status: 'in_progress' }]),
-    assistant(['read', '{"file_path":"a.md"}']),
-    turnStart,
-    assistant(['read', '{"file_path":"b.md"}']),
-  ])
-  assert.deepEqual(staleTodoSteps(agent), { steps: 1, inProgress: 0, hasList: false })
-})
-
-test('a log-only todo/write event is not a surface list', () => {
-  const agent = fakeAgent([
-    turnStart,
-    { type: 'todo/write', data: { todos: [{ content: 'a', status: 'in_progress' }] } },
-    assistant(['read', '{"file_path":"a.md"}']),
-    assistant(['read', '{"file_path":"b.md"}']),
-  ])
-  assert.deepEqual(staleTodoSteps(agent), { steps: 2, inProgress: 0, hasList: false })
-})
-
-test('staleTodoSteps measures from the newest todo_write call', () => {
+test('openTodoCount reads the newest list in the current turn only', () => {
   const agent = fakeAgent([
     turnStart,
     todoWrite([{ content: 'a', status: 'in_progress' }, { content: 'b', status: 'pending' }]),
@@ -144,16 +99,51 @@ test('staleTodoSteps measures from the newest todo_write call', () => {
     todoWrite([{ content: 'a', status: 'completed' }, { content: 'b', status: 'in_progress' }]),
     assistant(['read', '{"file_path":"b.md"}']),
   ])
-  assert.deepEqual(staleTodoSteps(agent), { steps: 1, inProgress: 1, hasList: true })
-})
+  assert.deepEqual(openTodoCount(agent), { hasList: true, open: 1 })
 
-test('staleTodoSteps ignores malformed todo_write arguments', () => {
-  const agent = fakeAgent([
+  const olderTurn = fakeAgent([
     turnStart,
-    assistant(['todo_write', '{"todos":[{}']),
+    todoWrite([{ content: 'old', status: 'in_progress' }]),
+    turnStart,
+    assistant(['read', '{"file_path":"b.md"}']),
+  ])
+  assert.deepEqual(openTodoCount(olderTurn), { hasList: false, open: 0 }, 'an older turn list is not evidence')
+
+  const logOnly = fakeAgent([
+    turnStart,
+    { type: 'todo/write', data: { todos: [{ content: 'a', status: 'in_progress' }] } },
     assistant(['read', '{"file_path":"a.md"}']),
   ])
-  assert.deepEqual(staleTodoSteps(agent), { steps: 2, inProgress: 0, hasList: false })
+  assert.deepEqual(openTodoCount(logOnly), { hasList: false, open: 0 }, 'a log-only todo/write event never reaches the surface')
+})
+
+test('promisesAction matches announcements, not plain answers', () => {
+  assert.equal(promisesAction('接下来我先检查配置，然后继续执行。'), true)
+  assert.equal(promisesAction("I'll check the config next."), true)
+  assert.equal(promisesAction('结论是配置已经生效，不需要再改。'), false)
+  assert.equal(promisesAction(''), false)
+})
+
+test('prematureStop reconciles an open list and catches announcement-only turns', () => {
+  const reconcile = fakeAgent([
+    turnStart,
+    todoWrite([{ content: 'a', status: 'in_progress' }]),
+    textAnswer('先说明一句'),
+  ])
+  assert.deepEqual(prematureStop(reconcile), { kind: 'reconcile', open: 1 })
+
+  const finished = fakeAgent([
+    turnStart,
+    todoWrite([{ content: 'a', status: 'completed' }]),
+    textAnswer('全部完成'),
+  ])
+  assert.deepEqual(prematureStop(finished), { kind: 'none' })
+
+  const announcement = fakeAgent([turnStart, textAnswer('接下来我先检查配置。')])
+  assert.deepEqual(prematureStop(announcement), { kind: 'announcement' })
+
+  const plainAnswer = fakeAgent([turnStart, textAnswer('答案是 42。')])
+  assert.deepEqual(prematureStop(plainAnswer), { kind: 'none' })
 })
 
 /** One silent assistant step stamped with an epoch-millisecond time. */
